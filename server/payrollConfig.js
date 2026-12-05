@@ -200,7 +200,12 @@ const syncAlerts = async (orgId, now = new Date()) => {
   return created;
 };
 // Runs for every organization (the scheduled job).
-const syncAllAlerts = async () => { for (const o of await Organization.find().select('_id').lean()) await syncAlerts(o._id); };
+const syncAllAlerts = async () => {
+  const { isEnabled } = require('./entitlements');
+  for (const o of await Organization.find({ status: { $ne: 'inactive' } }).select('_id').lean()) {
+    if (await isEnabled(o._id, 'payroll')) await syncAlerts(o._id);
+  }
+};
 
 // Whether payroll may be processed for this period at all: valid dates, no other live period for the same month or dates. Closed and cancelled
 // periods are refused by the status flow itself (the reopen workflow is the only way back).

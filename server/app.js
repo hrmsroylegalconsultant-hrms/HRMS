@@ -3,6 +3,7 @@ const fs = require('fs');
 const express = require('express');
 const { HttpError, platformAudit } = require('./lib');
 const { resolveTenant, tenantOnly, platformOnly } = require('./tenant');
+const { requireModule } = require('./entitlements');
 const { limiters } = require('./ratelimit');
 
 const app = express();
@@ -35,8 +36,8 @@ app.use('/api/platform/auth/reset', limiters.reset);
 app.use('/api/platform', platformOnly, require('./routes/platform'));
 // Everything below is a client HRMS route and only exists on a client host.
 app.use('/api', tenantOnly);
-app.use('/api/careers', require('./routes/careers')); // Recruitment: public career portal and passwordless candidate access (no staff login)
-app.use('/api/careers/me/onboarding', require('./routes/onboardingPortal')); // Recruitment Phase 3: the new-hire onboarding hub (candidate session, signed offer required)
+app.use('/api/careers/me/onboarding', requireModule('onboarding'), require('./routes/onboardingPortal')); // Recruitment Phase 3: the new-hire onboarding hub (candidate session, signed offer required)
+app.use('/api/careers', requireModule('recruitment'), require('./routes/careers')); // Recruitment: public career portal and passwordless candidate access (no staff login)
 app.use('/api/auth/login', limiters.login);
 app.use('/api/auth/forgot', limiters.forgot);
 app.use('/api/auth/reset', limiters.reset);
@@ -55,23 +56,23 @@ app.use('/api/import-center', require('./routes/importCenter')); // bulk imports
 app.use('/api', require('./routes/leave'));
 app.use('/api', require('./routes/integrations'));
 app.use('/api', require('./routes/reports'));
-app.use('/api/compensation', require('./routes/compensation'));
-app.use('/api/payroll-inputs', require('./routes/payrollInputs')); // Phase 7: bulk payroll inputs, adjustments, corrections and reversals (Super Admin only)
-app.use('/api/payroll-config', require('./routes/payrollConfig')); // Phase 6: Payroll Configuration & Rules Center (Super Admin only)
+app.use('/api/compensation', requireModule('payroll'), require('./routes/compensation'));
+app.use('/api/payroll-inputs', requireModule('payroll'), require('./routes/payrollInputs')); // Phase 7: bulk payroll inputs, adjustments, corrections and reversals (Super Admin only)
+app.use('/api/payroll-config', requireModule('payroll'), require('./routes/payrollConfig')); // Phase 6: Payroll Configuration & Rules Center (Super Admin only)
 app.use('/api/agents', require('./routes/agents')); // Configuration and Payroll Processing agents (rule-based, Super Admin only)
-app.use('/api/payroll/control', require('./routes/payrollControl')); // Phase 8: Payroll Control & Reconciliation Center (Super Admin only); before /api/payroll
-app.use('/api/payroll/year-end', require('./routes/yearEnd')); // Phase 10: year-end payroll and tax closure (Super Admin only); before /api/payroll
-app.use('/api/payroll/outputs', require('./routes/payrollOutputs')); // before /api/payroll so its limiter and auth run once per request
-app.use('/api/payroll/fnf', require('./routes/fnf')); // full and final settlement; also before /api/payroll
-app.use('/api/payroll', require('./routes/payroll'));
-app.use('/api/statutory', require('./routes/statutory'));
+app.use('/api/payroll/control', requireModule('payroll'), require('./routes/payrollControl')); // Phase 8: Payroll Control & Reconciliation Center (Super Admin only); before /api/payroll
+app.use('/api/payroll/year-end', requireModule('payroll'), require('./routes/yearEnd')); // Phase 10: year-end payroll and tax closure (Super Admin only); before /api/payroll
+app.use('/api/payroll/outputs', requireModule('payroll'), require('./routes/payrollOutputs')); // before /api/payroll so its limiter and auth run once per request
+app.use('/api/payroll/fnf', requireModule('payroll'), require('./routes/fnf')); // full and final settlement; also before /api/payroll
+app.use('/api/payroll', requireModule('payroll'), require('./routes/payroll'));
+app.use('/api/statutory', requireModule('payroll'), require('./routes/statutory'));
 app.use('/api/system-settings', require('./routes/systemSettings')); // outgoing mail (Super Admin)
-app.use('/api/hiring-config', require('./routes/hiringConfig')); // Recruitment Phase 4: HR configuration centre
-app.use('/api/conversion', require('./routes/conversion')); // Recruitment Phase 4: Mark as Joined (candidate -> employee)
-app.use('/api/onboarding', require('./routes/onboarding')); // Recruitment Phase 3: HR onboarding administration
-app.use('/api/interviews', require('./routes/interviews')); // Recruitment Phase 2: interview rounds, scheduling, scorecards
-app.use('/api/offers', require('./routes/offers')); // Recruitment Phase 2: offer templates, approval, dispatch
-app.use('/api/recruitment', require('./routes/recruitment')); // Recruitment Phase 1: requisitions, approvals, candidates, pipeline
+app.use('/api/hiring-config', requireModule('recruitment'), require('./routes/hiringConfig')); // Recruitment Phase 4: HR configuration centre
+app.use('/api/conversion', requireModule('onboarding'), require('./routes/conversion')); // Recruitment Phase 4: Mark as Joined (candidate -> employee)
+app.use('/api/onboarding', requireModule('onboarding'), require('./routes/onboarding')); // Recruitment Phase 3: HR onboarding administration
+app.use('/api/interviews', requireModule('recruitment'), require('./routes/interviews')); // Recruitment Phase 2: interview rounds, scheduling, scorecards
+app.use('/api/offers', requireModule('recruitment'), require('./routes/offers')); // Recruitment Phase 2: offer templates, approval, dispatch
+app.use('/api/recruitment', requireModule('recruitment'), require('./routes/recruitment')); // Recruitment Phase 1: requisitions, approvals, candidates, pipeline
 app.use('/api', require('./routes/admin'));
 app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Not found')));
 

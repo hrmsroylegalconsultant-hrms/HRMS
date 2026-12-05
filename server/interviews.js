@@ -183,8 +183,10 @@ const asRequest = async (orgId) => {
 };
 // Marks overdue offers expired and tells the candidate and the preparer. Idempotent; orgId omitted = every organization (cron).
 const expireOffers = async (orgId, req) => {
+  const { isEnabled } = require('./entitlements');
   const due = await X.OfferRecord.find({ ...(orgId ? { organizationId: orgId } : {}), status: { $in: X.OFFER_OPEN }, expiresAt: { $lt: new Date() } });
   for (const o of due) {
+    if (!(await isEnabled(o.organizationId, 'recruitment'))) continue;
     const hit = await X.OfferRecord.findOneAndUpdate({ _id: o._id, status: { $in: X.OFFER_OPEN } }, { status: 'expired', decidedAt: new Date() });
     if (!hit) continue;
     await offerLog(o.organizationId, o, 'System', 'expired', 'The offer passed its validity date');

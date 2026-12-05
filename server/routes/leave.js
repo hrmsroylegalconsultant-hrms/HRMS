@@ -5,6 +5,7 @@ const router = express.Router();
 const { Employee, Master, ApprovalWorkflow, LeaveType, LeavePolicy, LeaveRequest, LeaveBalance, LeaveTransaction, LeaveRecord, AttendanceLock, Counter, FORMER } = require('../models');
 const { limiters } = require('../ratelimit');
 const { HttpError, bad, auth, allow, can, audit, isId, paging } = require('../lib');
+const { requireModule } = require('../entitlements');
 const storage = require('../storage');
 const A = require('../attendance');
 const PC = require('../payrollConfig'); // Phase 9: payroll cut-offs apply to late attendance, leave and salary changes
@@ -12,7 +13,7 @@ const AP = require('../approval');
 const L = require('../leave');
 const { HR } = AP;
 
-router.use('/leave', auth, (req, res, next) => (req.method === 'GET' ? next() : limiters.write(req, res, next)), express.json({ limit: '8mb' }));
+router.use('/leave', auth, requireModule('leave'), (req, res, next) => (req.method === 'GET' ? next() : limiters.write(req, res, next)), express.json({ limit: '8mb' }));
 
 const ACTIVE = ['active', 'probation', 'notice_period']; // statuses that may apply for leave
 const fail = (message, field = 'leaveTypeId') => new HttpError(400, message, { [field]: message });

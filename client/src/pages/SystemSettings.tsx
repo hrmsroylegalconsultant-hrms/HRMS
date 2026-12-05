@@ -8,10 +8,10 @@ import { settingsSlug as slug } from '../components/Layout';
 
 // Level 1: one tile per area. Level 2 (#/system-settings/<area>): that area's settings as tiles. Each opens the existing screen, which keeps its own permission checks.
 export const SystemSettingsPage: React.FC<{ group?: string }> = ({ group }) => {
-  const { role, can } = useAuth();
+  const { role, can, hasModule } = useAuth();
   const [q, setQ] = useState('');
   const term = q.trim().toLowerCase();
-  const ok = (i: { roles?: string[]; perm?: string }) => (!i.roles || i.roles.includes(role)) && (!i.perm || can(i.perm));
+  const ok = (i: { roles?: string[]; perm?: string; module?: string }) => (!i.roles || i.roles.includes(role)) && (!i.perm || can(i.perm)) && (!i.module || hasModule(i.module));
   const areas = SETTINGS.map((g) => ({ ...g, items: g.items.filter(ok) })).filter((g) => g.items.length);
   const open = group ? areas.find((g) => slug(g.label) === group) : undefined;
   const tile = (key: string, href: string, Icon: React.ElementType, title: string, sub?: string) => (

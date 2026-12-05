@@ -4,6 +4,7 @@ const router = require('express').Router();
 const { ReportSchedule, ReportRun } = require('../models');
 const { limiters } = require('../ratelimit');
 const { HttpError, auth, can, isId } = require('../lib');
+const { requireModule, assertEnabled } = require('../entitlements');
 const R = require('../reports');
 const X = require('../reportExport');
 const S = require('../reportSchedule');
@@ -24,9 +25,10 @@ router.get('/reports', async (req, res) => {
 });
 router.get('/reports/filters', async (req, res) => res.json(await R.filterOptions(await env(req))));
 router.get('/reports/employees', async (req, res) => res.json(await R.searchEmployees(await env(req), req.query.q)));
-router.get('/reports/day-detail', async (req, res) => res.json(await R.dayDetail(await env(req), req.query.employeeId, req.query.date)));
+router.get('/reports/day-detail', requireModule('attendance'), async (req, res) => res.json(await R.dayDetail(await env(req), req.query.employeeId, req.query.date)));
 
 // ---------- Muster Roll ----------
+router.use('/reports/muster-roll', requireModule('attendance'));
 router.get('/reports/muster-roll', async (req, res) => {
   const e = await env(req), data = await R.runMuster(e, req.query);
   if (data.page === 1 && req.query.totals !== '0') await R.logAudit(e, 'Muster Roll Generated', `Month: ${data.month}; Filters: ${data.applied.join(', ') || 'none'}; Rows: ${data.total}`);
@@ -87,6 +89,8 @@ router.delete('/reports/schedules/:id', can('reportSchedule'), async (req, res) 
 });
 router.post('/reports/schedules/:id/run', can('reportSchedule'), limiters.reportExport, async (req, res) => {
   const s = await mine(req);
+  const mod = R.moduleOfReport(s.reportId);
+  if (mod) await assertEnabled(req.org, mod, { req, source: 'api', detail: `POST /reports/schedules/${s._id}/run` });
   res.json(S.runView(await S.runSchedule(s)));
 });
 router.get('/reports/schedules/:id/runs', can('reportSchedule'), async (req, res) => {
@@ -94,7 +98,10 @@ router.get('/reports/schedules/:id/runs', can('reportSchedule'), async (req, res
   res.json({ items: (await ReportRun.find({ schedule: s._id }).sort({ at: -1 }).limit(30).lean()).map(S.runView) });
 });
 router.get('/reports/schedules/:id/runs/:runId/file', can('reportSchedule'), limiters.reportExport, async (req, res) => {
-  const s = await mine(req), run = isId(req.params.runId) && (await ReportRun.findOne({ _id: req.params.runId, schedule: s._id }));
+  const s = await mine(req);
+  const mod = R.moduleOfReport(s.reportId);
+  if (mod) await assertEnabled(req.org, mod, { req, source: 'api', detail: `GET /reports/schedules/${s._id}/runs/${req.params.runId}/file` });
+  const run = isId(req.params.runId) && (await ReportRun.findOne({ _id: req.params.runId, schedule: s._id }));
   if (!run?.file?.key) throw new HttpError(404, 'File not found');
   await R.logAudit(await env(req), 'Report Exported', `Report: ${run.reportId}; Format: ${run.format}; Scheduled file downloaded`);
   res.set({ 'Content-Type': run.file.mime, 'Content-Disposition': `attachment; filename="${run.file.name.replace(/[^\w.-]/g, '_')}"` });

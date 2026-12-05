@@ -9,6 +9,7 @@ const { token, hash } = require('../crypto');
 const { HttpError, bad, SESSION_MS, cookieOpts, readCookie, platformAudit, isId, esc, paging } = require('../lib');
 const { baseDomain, subdomainProblem } = require('../tenant');
 const { seedDefaults } = require('../defaults');
+const entitlements = require('../entitlements');
 const { strong } = require('./auth');
 
 const PCOOKIE = 'psid';
@@ -138,14 +139,15 @@ router.post('/organizations', async (req, res) => {
   let org;
   try { org = await Organization.create({ ...f, status: 'active' }); } catch (e) { dupe(e); }
   await seedDefaults(org._id); // job levels, attendance codes, leave types and approval workflows, so the client HRMS works on day one
+  await entitlements.ensureEntitlements(org._id);
   await platformAudit('Organization Created', { admin: req.admin, detail: `${org.code} / ${org.subdomain}`, targetOrgId: org._id });
   res.status(201).json(view(org));
 });
 
 router.get('/organizations/:id', async (req, res) => {
   const o = await find(req);
-  const [users, employees] = await Promise.all([User.countDocuments({ organizationId: o._id }), Employee.countDocuments({ organizationId: o._id })]);
-  res.json(view(o, { counts: { users, employees } }));
+  const [users, employees, modules] = await Promise.all([User.countDocuments({ organizationId: o._id }), Employee.countDocuments({ organizationId: o._id }), entitlements.listEntitlementDetails(o._id)]);
+  res.json(view(o, { counts: { users, employees }, modules }));
 });
 
 router.put('/organizations/:id', async (req, res) => {
@@ -168,6 +170,28 @@ router.post('/organizations/:id/status', async (req, res) => {
   if (o.status === 'inactive') await Session.deleteMany({ organizationId: o._id }); // everyone is signed out at once
   await platformAudit(o.status === 'active' ? 'Organization Activated' : 'Organization Deactivated', { admin: req.admin, detail: o.code, targetOrgId: o._id });
   res.json(view(o));
+});
+
+// ---------- tenant module entitlements ----------
+router.get('/organizations/:id/modules', async (req, res) => {
+  const o = await find(req);
+  res.json({ organization: view(o), modules: await entitlements.listEntitlementDetails(o._id) });
+});
+
+router.get('/organizations/:id/modules/history', async (req, res) => {
+  const o = await find(req);
+  res.json(await entitlements.getEntitlementHistory(o._id, req.query));
+});
+
+router.put('/organizations/:id/modules/:moduleKey', async (req, res) => {
+  const o = await find(req);
+  if (typeof req.body?.isEnabled !== 'boolean') throw bad({ isEnabled: 'Must be true or false' });
+  const updated = await entitlements.setModuleEntitlement(o._id, req.params.moduleKey, {
+    isEnabled: req.body.isEnabled,
+    admin: req.admin,
+    reason: req.body.reason,
+  });
+  res.json(updated);
 });
 
 // ---------- client Super Admin ----------

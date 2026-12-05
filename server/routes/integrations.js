@@ -6,6 +6,7 @@ const express = require('express');
 const { AttendanceIntegration, IntegrationSync, EmployeeMapping, ExternalPunch, Employee, FORMER } = require('../models');
 const { limiters } = require('../ratelimit');
 const { HttpError, bad, auth, can, audit, isId, esc, paging } = require('../lib');
+const { requireModule } = require('../entitlements');
 const A = require('../attendance');
 const N = require('../integrations/normalize');
 const AD = require('../integrations/adapters');
@@ -13,7 +14,7 @@ const T = require('../integrations/transports');
 const I = require('../integrations/importer');
 const S = require('../integrations/sync');
 
-const guard = [auth, can('attendanceIntegration'), (req, res, next) => (req.method === 'GET' ? next() : limiters.write(req, res, next))];
+const guard = [auth, requireModule('attendance'), can('attendanceIntegration'), (req, res, next) => (req.method === 'GET' ? next() : limiters.write(req, res, next))];
 const bigJson = express.json({ limit: '15mb' });
 const CI = { locale: 'en', strength: 2 };
 const str = (v, max = 200) => String(v ?? '').trim().slice(0, max);

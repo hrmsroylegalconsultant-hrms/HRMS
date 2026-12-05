@@ -7,6 +7,7 @@ interface AuthCtx {
   isAdmin: boolean; // effective role is super_admin or hr_admin
   role: string; // effective role (what the server will let this session do)
   can: (permission: string) => boolean; // configuration permissions for the effective role
+  hasModule: (moduleKey: string) => boolean; // tenant-level module entitlement
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   setMode: (mode: 'admin' | 'employee') => Promise<void>;
@@ -28,14 +29,26 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     refresh();
     const expired = () => setMe(null);
+    const syncEntitlements = () => {
+      api<{ entitlements: Record<string, boolean> }>('/auth/entitlements')
+        .then((r) => setMe((prev) => (prev ? { ...prev, entitlements: r.entitlements } : prev)))
+        .catch(() => {});
+    };
     window.addEventListener('session-expired', expired);
-    return () => window.removeEventListener('session-expired', expired);
+    window.addEventListener('entitlements-changed', syncEntitlements);
+    window.addEventListener('focus', syncEntitlements);
+    return () => {
+      window.removeEventListener('session-expired', expired);
+      window.removeEventListener('entitlements-changed', syncEntitlements);
+      window.removeEventListener('focus', syncEntitlements);
+    };
   }, [refresh]);
 
   const role = me?.user.effectiveRole || 'employee';
+  const hasModule = useCallback((m: string) => (me?.entitlements ? me.entitlements[m] === true : true), [me?.entitlements]);
   return (
     <Ctx.Provider value={{
-      me, loading, role, can: (p) => !!me?.permissions?.includes(p), isAdmin: role === 'super_admin' || role === 'hr_admin', refresh,
+      me, loading, role, can: (p) => !!me?.permissions?.includes(p), hasModule, isAdmin: role === 'super_admin' || role === 'hr_admin', refresh,
       login: async (email, password) => setMe(await api<Me>('/auth/login', 'POST', { email, password })),
       logout: async () => { await api('/auth/logout', 'POST').catch(() => {}); setMe(null); location.hash = ''; },
       setMode: async (mode) => { setMe(await api<Me>('/auth/mode', 'PUT', { mode })); location.hash = '#/dashboard'; },

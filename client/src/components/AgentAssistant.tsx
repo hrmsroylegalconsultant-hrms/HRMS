@@ -11,7 +11,7 @@ type Opt = { commandId?: string; label?: string; example?: string } | string;
 type Item = { id: string; status: string; message?: string; commandName?: string; clarification?: { kind: string; param?: string; question: string; options?: Opt[] };
   plan?: { summary: string; details: Record<string, unknown>; warnings: string[]; errors: string[] }; result?: { message: string; data?: any } };
 type Msg = { who: 'me' | 'agent'; text?: string; item?: Item; busy?: boolean; done?: 'confirmed' | 'cancelled' };
-type AgentInfo = { id: string; name: string; description: string; examples: string[] };
+type AgentInfo = { id: string; name: string; description: string; examples: string[]; module?: string | null; enabled?: boolean };
 
 const ICON: Record<string, React.ReactNode> = { config: <Settings2 className="w-4 h-4" />, payroll: <Wallet className="w-4 h-4" /> };
 const hideKeys = new Set(['next', 'data', 'preview', 'sample']);
@@ -46,7 +46,7 @@ export const AgentAssistant: React.FC = () => {
   const add = (agent: string, ...m: Msg[]) => setChats((c) => ({ ...c, [agent]: [...(c[agent] || []), ...m] }));
   const patch = (agent: string, id: string, f: (m: Msg) => Msg) => setChats((c) => ({ ...c, [agent]: (c[agent] || []).map((m) => (m.item?.id === id ? f(m) : m)) }));
 
-  useEffect(() => { if (allowed && open && !agents.length) api<{ agents: AgentInfo[] }>('/agents').then((r) => { setAgents(r.agents); setActive((a) => (r.agents.some((x) => x.id === a) ? a : r.agents[0].id)); }).catch(() => {}); }, [allowed, open, agents.length]);
+  useEffect(() => { if (allowed && open) api<{ agents: AgentInfo[] }>('/agents').then((r) => { setAgents(r.agents); setActive((a) => (r.agents.some((x) => x.id === a) ? a : r.agents[0]?.id || 'config')); }).catch(() => {}); }, [allowed, open, me?.entitlements]);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs.length, open, active, showHistory]);
   useEffect(() => { if (open && !showHistory) input.current?.focus(); }, [open, active, showHistory]);
   useEffect(() => { if (!allowed) { setOpen(false); setChats({}); } }, [allowed]); // leaving Super Admin (or Employee Mode) clears everything on screen
@@ -91,7 +91,12 @@ export const AgentAssistant: React.FC = () => {
             {showHistory ? (hist === null ? <p className="text-xs text-slate-500">Loading…</p> : !hist.length ? <p className="text-xs text-slate-500">Nothing yet.</p> : hist.map((h) => (
               <div key={h.id} className="rounded-lg border border-slate-200 dark:border-slate-800 p-2 text-xs"><p className="font-medium truncate">{h.instruction}</p><p className="text-slate-500">{h.commandName || 'Not recognised'} · {String(h.status).replace('_', ' ')} · {fmtDateTime(h.createdAt)}</p></div>))) : (
               <>
-                {!msgs.length && current && (
+                {current && current.enabled === false && (
+                  <div role="alert" className="rounded-lg border border-rose-200 dark:border-rose-900 bg-rose-50 dark:bg-rose-950/30 p-2.5 text-xs text-rose-800 dark:text-rose-200">
+                    This agent's module is currently disabled for your organization.
+                  </div>
+                )}
+                {!msgs.length && current && current.enabled !== false && (
                   <div className="text-slate-500 dark:text-slate-400 space-y-2"><p className="text-xs">{current.description}</p><p className="text-xs font-medium text-slate-700 dark:text-slate-200">Try:</p>
                     <div className="flex flex-wrap gap-1.5">{current.examples.map((x) => <button key={x} onClick={() => send(x)} className="text-xs px-2.5 py-1 rounded-full border border-brand-200 dark:border-slate-700 text-brand-700 dark:text-brand-300 hover:bg-brand-50 dark:hover:bg-slate-800 cursor-pointer text-left">{x}</button>)}</div></div>)}
                 {msgs.map((m, i) => m.who === 'me' ? (

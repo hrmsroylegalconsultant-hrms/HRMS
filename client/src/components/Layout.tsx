@@ -10,8 +10,8 @@ import { Avatar } from './ui';
 
 export const go = (path: string) => { location.hash = '#/' + path.replace(/^\//, ''); };
 
-interface Item { path: string; label: string; icon: React.ElementType; roles?: string[]; perm?: string }
-interface Group { label: string; icon?: React.ElementType; items: Item[]; roles?: string[] }
+interface Item { path: string; label: string; icon: React.ElementType; roles?: string[]; perm?: string; module?: string }
+interface Group { label: string; icon?: React.ElementType; items: Item[]; roles?: string[]; module?: string }
 
 const ADMIN = ['super_admin', 'hr_admin'];
 const NAV: (Item | Group)[] = [
@@ -20,38 +20,38 @@ const NAV: (Item | Group)[] = [
     { path: 'employees', label: 'Employees', icon: Users },
   ] },
   { label: 'Recruitment', icon: Briefcase, roles: ['super_admin', 'hr_admin', 'manager', 'hiring_manager', 'recruiter'], items: [
-    { path: 'recruitment', label: 'Requisitions', icon: Briefcase, perm: 'recruitmentView' },
-    { path: 'jobs', label: 'Job Openings', icon: ClipboardList, perm: 'recruitmentView' },
-    { path: 'candidates', label: 'Candidates', icon: Users, perm: 'recruitmentCandidates' },
-    { path: 'interviews', label: 'Interviews', icon: CalendarCheck, perm: 'interviewManage' },
-    { path: 'offers', label: 'Offers', icon: FileText, perm: 'offerManage' },
-    { path: 'onboarding', label: 'Onboarding', icon: ClipboardList, perm: 'onboardingView' },
+    { path: 'recruitment', label: 'Requisitions', icon: Briefcase, perm: 'recruitmentView', module: 'recruitment' },
+    { path: 'jobs', label: 'Job Openings', icon: ClipboardList, perm: 'recruitmentView', module: 'recruitment' },
+    { path: 'candidates', label: 'Candidates', icon: Users, perm: 'recruitmentCandidates', module: 'recruitment' },
+    { path: 'interviews', label: 'Interviews', icon: CalendarCheck, perm: 'interviewManage', module: 'recruitment' },
+    { path: 'offers', label: 'Offers', icon: FileText, perm: 'offerManage', module: 'recruitment' },
+    { path: 'onboarding', label: 'Onboarding', icon: ClipboardList, perm: 'onboardingView', module: 'onboarding' },
   ] },
-  { path: 'leave-approvals', label: 'Approvals', icon: CalendarCheck, roles: ['super_admin', 'hr_admin', 'manager'] },
-  { path: 'my-interviews', label: 'My Interviews', icon: CalendarCheck },
-  { path: 'onboarding-tasks', label: 'Onboarding Tasks', icon: ClipboardList },
-  { label: 'Attendance', icon: Clock, items: [
+  { path: 'leave-approvals', label: 'Approvals', icon: CalendarCheck, roles: ['super_admin', 'hr_admin', 'manager'], module: 'leave' },
+  { path: 'my-interviews', label: 'My Interviews', icon: CalendarCheck, module: 'recruitment' },
+  { path: 'onboarding-tasks', label: 'Onboarding Tasks', icon: ClipboardList, module: 'onboarding' },
+  { label: 'Attendance', icon: Clock, module: 'attendance', items: [
     { path: 'attendance-dashboard', label: 'Attendance Dashboard', icon: Clock, roles: ['super_admin', 'hr_admin', 'manager'] },
     { path: 'my-attendance', label: 'My Attendance', icon: Clock },
     { path: 'regularization', label: 'Regularization', icon: Clock },
     { path: 'shift-calendar', label: 'Shift Calendar', icon: CalendarClock },
     { path: 'shift-assignment', label: 'Shift Assignment', icon: Repeat, perm: 'shiftManagement' },
   ] },
-  { label: 'Leave', icon: CalendarDays, items: [
+  { label: 'Leave', icon: CalendarDays, module: 'leave', items: [
     { path: 'leave-calendar', label: 'Leave Calendar', icon: CalendarRange },
     { path: 'holiday-calendar', label: 'Holiday Calendar', icon: CalendarDays },
     { path: 'leave-balance', label: 'Leave Balance', icon: Scale },
     { path: 'leave-manage', label: 'Manage Balances', icon: SlidersHorizontal, perm: 'leaveManage' },
   ] },
-  { label: 'Compensation', icon: Wallet, items: [ // everyone sees their own CTC and payslips; the setup and assignment screens are Super Admin only
+  { label: 'Compensation', icon: Wallet, module: 'payroll', items: [ // everyone sees their own CTC and payslips; the setup and assignment screens are Super Admin only
     { path: 'my-ctc', label: 'My CTC', icon: Wallet },
     { path: 'my-payslips', label: 'My Payslips', icon: FileText },
     { path: 'ctc-assignment', label: 'CTC Assignment', icon: Users, roles: ['super_admin'], perm: 'ctcAssign' },
     { path: 'calculation-preview', label: 'Calculation Preview', icon: Grid3x3, roles: ['super_admin'], perm: 'ctcCalculate' },
   ] },
   { path: 'separation', label: 'Separation', icon: LogOut },
-  { path: 'my-fnf', label: 'My FnF', icon: LogOut, roles: ['employee'] },
-  { label: 'Payroll', icon: Wallet, roles: ['super_admin'], items: [
+  { path: 'my-fnf', label: 'My FnF', icon: LogOut, roles: ['employee'], module: 'payroll' },
+  { label: 'Payroll', icon: Wallet, roles: ['super_admin'], module: 'payroll', items: [
     { path: 'payroll', label: 'Payroll Dashboard', icon: Grid3x3, perm: 'payrollView' },
     { path: 'payroll-periods', label: 'Payroll Periods', icon: CalendarRange, perm: 'payrollView' },
     { path: 'payroll-process', label: 'Process Payroll', icon: Cog, perm: 'payrollView' },
@@ -65,7 +65,7 @@ const NAV: (Item | Group)[] = [
   ] },
   { label: 'Reports', icon: FileBarChart, roles: ['super_admin', 'hr_admin', 'manager'], items: [
     { path: 'reports-dashboard', label: 'Reports Dashboard', icon: FileBarChart },
-    { path: 'muster-roll', label: 'Muster Roll', icon: Grid3x3 },
+    { path: 'muster-roll', label: 'Muster Roll', icon: Grid3x3, module: 'attendance' },
     { path: 'scheduled-reports', label: 'Scheduled Reports', icon: CalendarClock, perm: 'reportSchedule' },
   ] },
   { label: 'Administration', icon: Settings, roles: ['super_admin', 'hr_admin', 'manager'], items: [
@@ -90,17 +90,17 @@ export const SETTINGS: { label: string; icon: React.ElementType; hint: string; i
     { path: 'approval-workflows', label: 'Approval Workflows', icon: GitBranch, perm: 'approvalWorkflows' },
   ] },
   { label: 'Attendance & Shifts', icon: Clock, hint: 'Rules, shifts and locks', items: [
-    { path: 'attendance-config', label: 'Attendance Configuration', icon: Cog, perm: 'attendanceConfig' },
-    { path: 'shifts', label: 'Shifts', icon: Clock, perm: 'shiftManagement' },
-    { path: 'attendance-lock', label: 'Attendance Lock', icon: Lock, perm: 'attendanceLock' },
+    { path: 'attendance-config', label: 'Attendance Configuration', icon: Cog, perm: 'attendanceConfig', module: 'attendance' },
+    { path: 'shifts', label: 'Shifts', icon: Clock, perm: 'shiftManagement', module: 'attendance' },
+    { path: 'attendance-lock', label: 'Attendance Lock', icon: Lock, perm: 'attendanceLock', module: 'attendance' },
   ] },
   { label: 'Integrations', icon: PlugZap, hint: 'Attendance devices, imports and sync logs', items: [
-    { path: 'website-feed', label: 'Website Job Feed', icon: Briefcase, perm: 'hiringConfig' },
-    { path: 'integrations', label: 'Integrations', icon: PlugZap, perm: 'attendanceIntegration' },
-    { path: 'integration-logs', label: 'Integration Logs', icon: ScrollText, perm: 'attendanceIntegration' },
-    { path: 'employee-mapping', label: 'Employee Mapping', icon: Link2, perm: 'attendanceIntegration' },
-    { path: 'unmapped-records', label: 'Unmapped Records', icon: Unlink, perm: 'attendanceIntegration' },
-    { path: 'import-attendance', label: 'Import Attendance', icon: Upload, perm: 'attendanceIntegration' },
+    { path: 'website-feed', label: 'Website Job Feed', icon: Briefcase, perm: 'hiringConfig', module: 'recruitment' },
+    { path: 'integrations', label: 'Integrations', icon: PlugZap, perm: 'attendanceIntegration', module: 'attendance' },
+    { path: 'integration-logs', label: 'Integration Logs', icon: ScrollText, perm: 'attendanceIntegration', module: 'attendance' },
+    { path: 'employee-mapping', label: 'Employee Mapping', icon: Link2, perm: 'attendanceIntegration', module: 'attendance' },
+    { path: 'unmapped-records', label: 'Unmapped Records', icon: Unlink, perm: 'attendanceIntegration', module: 'attendance' },
+    { path: 'import-attendance', label: 'Import Attendance', icon: Upload, perm: 'attendanceIntegration', module: 'attendance' },
   ] },
   { label: 'Import Center', icon: Upload, hint: 'Employees, org structure, attendance, leave, CTC, bulk activation', items: [
     { path: 'import-center', label: 'Import Center', icon: Upload, perm: 'importCenter' },
@@ -111,15 +111,15 @@ export const SETTINGS: { label: string; icon: React.ElementType; hint: string; i
     { path: 'separation-workflows', label: 'Separation Workflows', icon: Layers, perm: 'separationConfig' },
   ] },
   { label: 'Leave', icon: CalendarDays, hint: 'Leave types and policies', items: [
-    { path: 'leave-config', label: 'Leave Configuration', icon: Cog, perm: 'leaveConfig' },
-    { path: 'leave-policies', label: 'Leave Policies', icon: ScrollText, perm: 'leavePolicy' },
+    { path: 'leave-config', label: 'Leave Configuration', icon: Cog, perm: 'leaveConfig', module: 'leave' },
+    { path: 'leave-policies', label: 'Leave Policies', icon: ScrollText, perm: 'leavePolicy', module: 'leave' },
   ] },
   { label: 'Compensation & Payroll', icon: Wallet, hint: 'CTC, wages and statutory rules', items: [
-    { path: 'ctc-components', label: 'CTC Components', icon: Layers, perm: 'ctcConfig' },
-    { path: 'minimum-wage', label: 'Minimum Wage', icon: Scale, perm: 'ctcConfig' },
-    { path: 'formula-builder', label: 'Formula Builder', icon: Cog, perm: 'ctcConfig' },
-    { path: 'payroll-config', label: 'Payroll Configuration', icon: Cog, perm: 'payrollConfig' },
-    { path: 'statutory-config', label: 'Statutory Configuration', icon: Scale, perm: 'statutoryConfig' },
+    { path: 'ctc-components', label: 'CTC Components', icon: Layers, perm: 'ctcConfig', module: 'payroll' },
+    { path: 'minimum-wage', label: 'Minimum Wage', icon: Scale, perm: 'ctcConfig', module: 'payroll' },
+    { path: 'formula-builder', label: 'Formula Builder', icon: Cog, perm: 'ctcConfig', module: 'payroll' },
+    { path: 'payroll-config', label: 'Payroll Configuration', icon: Cog, perm: 'payrollConfig', module: 'payroll' },
+    { path: 'statutory-config', label: 'Statutory Configuration', icon: Scale, perm: 'statutoryConfig', module: 'payroll' },
   ] },
   { label: 'Dashboard & Notifications', icon: Bell, hint: 'Workforce overview and alerts', items: [
     { path: 'overview', label: 'Workforce Overview', icon: LayoutDashboard },
@@ -132,8 +132,8 @@ export const SETTINGS: { label: string; icon: React.ElementType; hint: string; i
     { path: 'security-settings', label: 'Password & Sign-in Rules', icon: KeyRound, roles: ['super_admin'], perm: 'systemSettings' },
   ] },
   { label: 'Recruitment & Onboarding', icon: Briefcase, hint: 'Forms, pipelines and templates', items: [
-    { path: 'hiring-config', label: 'Hiring Configuration', icon: SlidersHorizontal, perm: 'hiringConfig' },
-    { path: 'onboarding-setup', label: 'Onboarding Setup', icon: SlidersHorizontal, perm: 'onboardingManage' },
+    { path: 'hiring-config', label: 'Hiring Configuration', icon: SlidersHorizontal, perm: 'hiringConfig', module: 'recruitment' },
+    { path: 'onboarding-setup', label: 'Onboarding Setup', icon: SlidersHorizontal, perm: 'onboardingManage', module: 'onboarding' },
   ] },
 ];
 const SETTINGS_PATHS = SETTINGS.flatMap((g) => g.items.map((i) => i.path));
@@ -160,17 +160,18 @@ export const APPS: Group[] = [
     ...NAV.filter((x): x is Item => !isGroup(x) && x.path !== 'dashboard'),
   ] },
 ];
-export const itemAllowed = (role: string, can: (p: string) => boolean, it: { roles?: string[]; perm?: string }) => (!it.roles || it.roles.includes(role)) && (!it.perm || can(it.perm));
-export const visibleApps = (role: string, can: (p: string) => boolean) => APPS
-  .map((a) => ({ ...a, items: a.items.filter((i) => itemAllowed(role, can, i)) }))
+export const itemAllowed = (role: string, can: (p: string) => boolean, it: { roles?: string[]; perm?: string; module?: string }, hasModule: (m: string) => boolean = () => true) => (!it.roles || it.roles.includes(role)) && (!it.perm || can(it.perm)) && (!it.module || hasModule(it.module));
+export const visibleApps = (role: string, can: (p: string) => boolean, hasModule: (m: string) => boolean = () => true) => APPS
+  .filter((a) => (!a.module || hasModule(a.module)))
+  .map((a) => ({ ...a, items: a.items.filter((i) => itemAllowed(role, can, i, hasModule)) }))
   .filter((a) => a.items.length && (!a.roles || a.roles.includes(role)));
 // The app a screen belongs to. Setup screens live under System Settings, which belongs to Administration.
 export const appOf = (route: string) => APPS.find((a) => a.items.some((i) => i.path === route)) || (SETTINGS_PATHS.includes(route) ? APPS.find((a) => a.label === 'Administration') : undefined);
 
 // The open app's submenu, along the top. Home shows only the app tiles, so there is nothing here on Home.
 export const AppBar: React.FC<{ route: string }> = ({ route }) => {
-  const { role, can } = useAuth();
-  const app = visibleApps(role, can).find((a) => a.label === appOf(route)?.label);
+  const { role, can, hasModule } = useAuth();
+  const app = visibleApps(role, can, hasModule).find((a) => a.label === appOf(route)?.label);
   if (!app) return null;
   return (
     <nav aria-label={app.label} className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 lg:px-8">

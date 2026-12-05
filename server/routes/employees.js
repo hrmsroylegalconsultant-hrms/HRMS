@@ -3,6 +3,7 @@ const { Employee, PreviousEmployment, Master, HolidayCalendar, Organization, Cou
 const { blindIndex, encrypt, decrypt, maskAadhaar, maskPan } = require('../crypto');
 const { limiters } = require('../ratelimit');
 const { HttpError, bad, auth, allow, audit, onLeaving, isId, esc, paging } = require('../lib');
+const { assertEnabled } = require('../entitlements');
 const { chainFor } = require('./config');
 
 router.use(auth);
@@ -231,6 +232,7 @@ const listFilter = async (req) => {
   if (!status) filter.employmentStatus = { $nin: FORMER };
   else if (status === 'exited') filter.employmentStatus = { $in: FORMER };
   else if (status === 'onleave') {
+    await assertEnabled(req.org, 'leave', { req, source: 'api', detail: 'GET /employees?status=onleave' });
     filter.employmentStatus = { $nin: FORMER };
     filter._id = { $in: await LeaveRecord.distinct('employee', { organizationId: req.org, date: new Date(new Date().toISOString().slice(0, 10)) }) };
   } else if (status !== 'all') { if (!STATUSES.includes(status)) throw bad({ status: 'Invalid' }); filter.employmentStatus = status; }

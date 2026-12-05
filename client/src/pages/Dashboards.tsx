@@ -41,11 +41,12 @@ const Kpi: React.FC<{ label: string; value: React.ReactNode; hint?: string; tone
 );
 
 const AdminDashboard: React.FC<{ d: any }> = ({ d }) => {
-  const pendingReq = useAsync(() => api<any>('/leave/requests?status=pending'), []);
+  const { me, hasModule } = useAuth();
+  const leaveOn = hasModule('leave');
+  const pendingReq = useAsync(() => (leaveOn ? api<any>('/leave/requests?status=pending') : Promise.resolve({ total: 0 })), [leaveOn]);
   const max = Math.max(1, ...d.byDepartment.map((x: any) => x.count));
   const active = d.byStatus.active || 0;
   const pending = pendingReq.data ? (pendingReq.data.total ?? pendingReq.data.items?.length ?? 0) : '…';
-  const { me } = useAuth();
   return (
     <div className={BENTO}>
       <section className={`${card} p-6 sm:col-span-2 flex flex-col justify-between`}>
@@ -53,7 +54,7 @@ const AdminDashboard: React.FC<{ d: any }> = ({ d }) => {
         <div><div className="text-2xl font-semibold text-slate-900 dark:text-white">{greeting()}, {me?.user.name.split(' ')[0]}</div><div className="text-sm text-slate-500 mt-1">Here is your workforce at a glance.</div></div>
       </section>
       <Kpi label="Employees" value={d.total} hint={`${active} active`} tone="text-teal-700 dark:text-teal-400" />
-      <Kpi label="Pending approvals" value={pending} hint={pending === 0 ? 'Nothing waiting' : 'Need a decision'} tone="text-amber-700 dark:text-amber-400" />
+      {leaveOn && <Kpi label="Pending approvals" value={pending} hint={pending === 0 ? 'Nothing waiting' : 'Need a decision'} tone="text-amber-700 dark:text-amber-400" />}
       <div className="sm:col-span-2"><Notifs items={d.notifications} /></div>
       {d.recentActivity.length > 0 && (
         <div className="sm:col-span-2"><Panel title="Recent activity">
@@ -77,31 +78,36 @@ const nextHoliday = async () => {
 };
 
 const EmployeeSummary: React.FC = () => {
-  const bal = useAsync(() => api<any>('/leave/balances'), []);
+  const { hasModule } = useAuth();
+  const leaveOn = hasModule('leave');
+  const bal = useAsync(() => (leaveOn ? api<any>('/leave/balances') : Promise.resolve({ items: [] })), [leaveOn]);
   const hol = useAsync(nextHoliday, []);
-  const req = useAsync(() => api<any>('/leave/requests?status=pending'), []);
+  const req = useAsync(() => (leaveOn ? api<any>('/leave/requests?status=pending') : Promise.resolve({ total: 0 })), [leaveOn]);
   const available = bal.data ? Math.round(bal.data.items.reduce((n: number, b: any) => n + b.available, 0) * 100) / 100 : '…';
   const pending = req.data ? (req.data.total ?? req.data.items?.length ?? 0) : '…';
   return (
     <div className="grid md:grid-cols-3 gap-4">
-      <Panel title="Leave Balance"><Big v={available} hint="Paid leave available" /></Panel>
+      {leaveOn && <Panel title="Leave Balance"><Big v={available} hint="Paid leave available" /></Panel>}
       <Panel title="Upcoming Holiday"><Big v={hol.loading ? '…' : hol.data ? hol.data.name : 'NA'} hint={hol.data ? fmtDate(hol.data.date) : undefined} /></Panel>
-      <Panel title="Pending Requests">{pending === 0 ? <p className="text-sm text-slate-500">No pending requests</p> : <Big v={pending} hint="Awaiting approval" />}</Panel>
+      {leaveOn && <Panel title="Pending Requests">{pending === 0 ? <p className="text-sm text-slate-500">No pending requests</p> : <Big v={pending} hint="Awaiting approval" />}</Panel>}
     </div>
   );
 };
 
-const EmployeeDashboard: React.FC<{ d: any }> = ({ d }) => (
-  <div className={BENTO}>
-    <section className={`${card} p-6 sm:col-span-2 flex flex-col justify-between`}>
-      <div className="text-xs text-slate-500">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
-      <div><div className="text-2xl font-semibold text-slate-900 dark:text-white">{greeting()}, {String(d.name).split(' ')[0]}</div>{d.employeeId && <div className="text-sm text-slate-500 mt-1">Employee ID {d.employeeId}</div>}</div>
-    </section>
-    <div className="sm:col-span-2"><TodayPunch /></div>
-    <div className="sm:col-span-2 lg:col-span-4"><EmployeeSummary /></div>
-    <div className="sm:col-span-2"><Notifs items={d.notifications} /></div>
-  </div>
-);
+const EmployeeDashboard: React.FC<{ d: any }> = ({ d }) => {
+  const { hasModule } = useAuth();
+  return (
+    <div className={BENTO}>
+      <section className={`${card} p-6 sm:col-span-2 flex flex-col justify-between`}>
+        <div className="text-xs text-slate-500">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</div>
+        <div><div className="text-2xl font-semibold text-slate-900 dark:text-white">{greeting()}, {String(d.name).split(' ')[0]}</div>{d.employeeId && <div className="text-sm text-slate-500 mt-1">Employee ID {d.employeeId}</div>}</div>
+      </section>
+      {hasModule('attendance') && <div className="sm:col-span-2"><TodayPunch /></div>}
+      <div className="sm:col-span-2 lg:col-span-4"><EmployeeSummary /></div>
+      <div className="sm:col-span-2"><Notifs items={d.notifications} /></div>
+    </div>
+  );
+};
 
 // ---------- Home: headline numbers and one tile per app ----------
 const COPY: Record<string, { text: string; tint: string; ink: string }> = {
@@ -144,10 +150,10 @@ const attention = (s: Record<string, any>, role: string): { text: string; href: 
 };
 
 export const Home: React.FC = () => {
-  const { me, role, can } = useAuth();
+  const { me, role, can, hasModule } = useAuth();
   const sum = useAsync(() => api<any>('/dashboard/summary'), [me?.user.mode, me?.user.effectiveRole]);
   const ORDER = Object.keys(COPY);
-  const apps = visibleApps(role, can).sort((a, b) => ORDER.indexOf(a.label) - ORDER.indexOf(b.label)); // the order of the design, whatever the menu order
+  const apps = visibleApps(role, can, hasModule).sort((a, b) => ORDER.indexOf(a.label) - ORDER.indexOf(b.label)); // the order of the design, whatever the menu order
   const bespoke = apps.length === 9;
   const first = (me?.user.name || '').split(' ')[0];
   const todo = attention(sum.data || {}, role);
@@ -160,7 +166,7 @@ export const Home: React.FC = () => {
           <h1 className="text-3xl font-semibold text-slate-900 dark:text-white">{greeting()}, <span className="text-brand-600">{first}</span></h1>
           <p className="text-slate-500 mt-1">{role === 'employee' ? "Here's what you can do today." : "Here's what's happening across your workforce today."}</p>
         </header>
-        {me?.user.employeeId && <TodayPunch />}
+        {me?.user.employeeId && hasModule('attendance') && <TodayPunch />}
         {todo.length > 0 && (
           <section aria-label="Needs your attention" className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-semibold uppercase tracking-wide text-slate-500 mr-1">Needs your attention</span>

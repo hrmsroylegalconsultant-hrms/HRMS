@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 const { Organization, Employee, Master, HolidayCalendar, User, Session, AuditLog, Notification } = require('../models');
 const SEC = require('../security');
 const { HttpError, bad, auth, allow, audit, isId, esc, paging } = require('../lib');
+const { getEntitlements } = require('../entitlements');
 
 router.use(auth);
 const ADMIN = ['super_admin', 'hr_admin'];
@@ -157,15 +158,16 @@ router.get('/dashboard/summary', async (req, res) => {
   const recruiting = PERMISSIONS.recruitmentView.includes(req.role) && !['manager'].includes(req.role);
   const staffIds = !employee && req.role !== 'super_admin' && req.role !== 'hr_admin' ? (await Employee.find({ organizationId: req.org, ...scope }).select('_id').lean()).map((s) => s._id) : null;
   const leaveFilter = { organizationId: req.org, status: 'pending', ...(employee ? { employee: req.user.employeeId } : staffIds ? { employee: { $in: staffIds } } : {}) };
+  const ent = await getEntitlements(req.org);
   const [employees, leavePending, open, awaiting, period, tasks] = await Promise.all([
     employee ? null : Employee.countDocuments({ organizationId: req.org, ...scope, employmentStatus: { $nin: ['inactive', 'resigned', 'terminated'] } }),
-    req.user.employeeId || !employee ? LeaveRequest.countDocuments(leaveFilter) : 0,
-    recruiting ? JobRequisition.countDocuments({ organizationId: req.org, status: 'published' }) : null,
-    recruiting ? JobRequisition.countDocuments({ organizationId: req.org, status: 'pending_approval' }) : null,
-    req.role === 'super_admin' ? PayrollPeriod.findOne({ organizationId: req.org, status: { $ne: 'cancelled' } }).sort({ payrollMonth: -1 }).select('payrollMonth status').lean() : null,
-    OnboardingTask.countDocuments({ organizationId: req.org, assigneeUserIds: req.user._id, status: 'pending' }),
+    ent.leave && (req.user.employeeId || !employee) ? LeaveRequest.countDocuments(leaveFilter) : null,
+    ent.recruitment && recruiting ? JobRequisition.countDocuments({ organizationId: req.org, status: 'published' }) : null,
+    ent.recruitment && recruiting ? JobRequisition.countDocuments({ organizationId: req.org, status: 'pending_approval' }) : null,
+    ent.payroll && req.role === 'super_admin' ? PayrollPeriod.findOne({ organizationId: req.org, status: { $ne: 'cancelled' } }).sort({ payrollMonth: -1 }).select('payrollMonth status').lean() : null,
+    ent.onboarding ? OnboardingTask.countDocuments({ organizationId: req.org, assigneeUserIds: req.user._id, status: 'pending' }) : null,
   ]);
-  res.json({ employees, leavePending, requisitionsOpen: open, requisitionsAwaiting: awaiting, payroll: period ? { month: period.payrollMonth, status: period.status } : null, myTasks: tasks });
+  res.json({ employees, leavePending, requisitionsOpen: open, requisitionsAwaiting: awaiting, payroll: period ? { month: period.payrollMonth, status: period.status } : null, myTasks: tasks, entitlements: ent });
 });
 
 // ---------- dashboards (real data only) ----------

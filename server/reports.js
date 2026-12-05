@@ -14,6 +14,13 @@ const SH = require('./shifts');
 const LV = require('./leave');
 const { maskAadhaar, maskPan } = require('./crypto');
 const { HttpError, bad, isId, esc, PERMISSIONS } = require('./lib');
+const { getEntitlements, MODULE_MAP } = require('./entitlements');
+
+const GROUP_MODULE = { Attendance: 'attendance', Leave: 'leave', Payroll: 'payroll', Recruitment: 'recruitment', Onboarding: 'onboarding' };
+const moduleOfReport = (id) => {
+  const d = id === MUSTER.id ? MUSTER : REPORTS[id];
+  return d ? GROUP_MODULE[d.group] || null : null;
+};
 
 const HRR = ['super_admin', 'hr_admin'];
 const STAFF = [...HRR, 'manager'];
@@ -34,8 +41,8 @@ const LEAVE_LABEL = { draft: 'Draft', pending: 'Pending', approved: 'Approved', 
 
 // ---------- environment: who is asking ----------
 // role is the *effective* role (a Super Admin in Employee Mode is an employee). Scheduled runs build this from the schedule's creator.
-const envFor = async (req) => ({ org: req.org, role: req.role, empId: req.user.employeeId, user: req.user, ctx: await A.loadCtx(req.org) });
-const envForUser = async (user) => ({ org: user.organizationId, role: user.role, empId: user.employeeId, user, ctx: await A.loadCtx(user.organizationId) });
+const envFor = async (req) => ({ org: req.org, role: req.role, empId: req.user.employeeId, user: req.user, ctx: await A.loadCtx(req.org), entitlements: await getEntitlements(req.org) });
+const envForUser = async (user) => ({ org: user.organizationId, role: user.role, empId: user.employeeId, user, ctx: await A.loadCtx(user.organizationId), entitlements: await getEntitlements(user.organizationId) });
 
 // The employees this role may see. Never matches "null" managers: an unlinked account sees nobody.
 const scopeOf = (env) => (HRR.includes(env.role) ? {} : !env.empId ? { _id: null } : env.role === 'manager' ? { reportingManagerId: env.empId } : { _id: env.empId });
@@ -179,11 +186,13 @@ const MUSTER = { id: 'muster-roll', title: 'Muster Roll', description: 'Monthly 
 const defOf = (id, env) => {
   const d = REPORTS[id];
   if (!d) throw new HttpError(404, 'Report not found');
+  const mod = GROUP_MODULE[d.group];
+  if (mod && !env.entitlements?.[mod]) throw new HttpError(403, `${MODULE_MAP[mod]?.label || mod} is disabled for your organization.`, { code: 'MODULE_DISABLED', module: mod });
   if (!d.roles.includes(env.role)) throw new HttpError(403, 'You do not have permission to view this report');
   return d;
 };
 
-const catalogFor = (env) => [...Object.values(REPORTS), MUSTER].filter((d) => d.roles.includes(env.role)).map((d) => ({
+const catalogFor = (env) => [...Object.values(REPORTS), MUSTER].filter((d) => d.roles.includes(env.role) && (!GROUP_MODULE[d.group] || env.entitlements?.[GROUP_MODULE[d.group]])).map((d) => ({
   id: d.id, title: d.title, description: d.description, group: d.group, kind: d.kind, link: d.link, range: d.range, filters: d.filters, statuses: d.statuses, types: d.types,
   columns: d.columns.filter((c) => colVisible(env, c)).map((c) => ({ key: c.key, label: c.label, num: !!c.num, sortable: sortable(d, c) })), defaultColumns: d.defaultColumns,
 }));
@@ -626,15 +635,20 @@ const unlockMuster = async (env, month, reason) => {
 
 // ---------- filter options and employee search ----------
 const filterOptions = async (env) => {
+  const allowAtt = env.entitlements?.attendance !== false;
+  const allowLeave = env.entitlements?.leave !== false;
   const [masters, shifts, types, mgrIds] = await Promise.all([
     Master.find({ organizationId: env.org, kind: { $in: ['department', 'designation', 'location', 'businessUnit', 'employeeType'] }, active: true }).select('name kind').sort({ name: 1 }).lean(),
-    Shift.find({ organizationId: env.org, active: true }).select('name code').sort({ name: 1 }).lean(), LeaveType.find({ organizationId: env.org }).select('name code').sort({ name: 1 }).lean(),
+    allowAtt ? Shift.find({ organizationId: env.org, active: true }).select('name code').sort({ name: 1 }).lean() : [],
+    allowLeave ? LeaveType.find({ organizationId: env.org }).select('name code').sort({ name: 1 }).lean() : [],
     HRR.includes(env.role) ? Employee.distinct('reportingManagerId', { organizationId: env.org, employmentStatus: { $nin: FORMER } }) : [],
   ]);
   const of = (k) => masters.filter((m) => m.kind === k).map((m) => ({ value: String(m._id), label: m.name }));
   const mgrs = (await Employee.find({ organizationId: env.org, _id: { $in: mgrIds.filter(Boolean) } }).select('firstName lastName employeeId').sort({ employeeId: 1 }).limit(500).lean()).map((m) => ({ value: String(m._id), label: `${nameOf(m)} (${m.employeeId})` }));
   return { departments: of('department'), designations: of('designation'), locations: of('location'), businessUnits: of('businessUnit'), employeeTypes: of('employeeType'),
-    shifts: [{ value: 'default', label: 'General (organization default)' }, ...shifts.map((s) => ({ value: String(s._id), label: `${s.name} (${s.code})` }))], leaveTypes: types.map((t) => ({ value: String(t._id), label: `${t.name} (${t.code})` })), managers: mgrs };
+    shifts: allowAtt ? [{ value: 'default', label: 'General (organization default)' }, ...shifts.map((s) => ({ value: String(s._id), label: `${s.name} (${s.code})` }))] : [],
+    leaveTypes: allowLeave ? types.map((t) => ({ value: String(t._id), label: `${t.name} (${t.code})` })) : [],
+    managers: mgrs };
 };
 const searchEmployees = async (env, q) => {
   const s = String(q || '').trim().toLowerCase().slice(0, 60);
@@ -645,5 +659,5 @@ const searchEmployees = async (env, q) => {
 // ---------- audit (names of filters only, never values) ----------
 const logAudit = (env, action, detail) => AuditLog.create({ organizationId: env.org, userId: env.user?._id, userName: env.user?.name || 'System', action, detail });
 
-module.exports = { HRR, STAFF, EVERYONE, REPORTS, MUSTER, CODES, CODE_LEGEND, LABEL, envFor, envForUser, scopeOf, catalogFor, defOf, parseFilters, parsePaging, run, runMuster, exportRows, empQuery, loadNames, peopleOf, summaryBatch, rowsOf, newState, totalsOf,
+module.exports = { HRR, STAFF, EVERYONE, REPORTS, MUSTER, CODES, CODE_LEGEND, LABEL, moduleOfReport, envFor, envForUser, scopeOf, catalogFor, defOf, parseFilters, parsePaging, run, runMuster, exportRows, empQuery, loadNames, peopleOf, summaryBatch, rowsOf, newState, totalsOf,
   dayDetail, musterLock, lockMuster, unlockMuster, filterOptions, searchEmployees, pickCols, parseSort, logAudit, appliedNames, monthBounds, sortRows, MAX_SORT_ROWS, SUMMARY_COLS, hm, round2 };

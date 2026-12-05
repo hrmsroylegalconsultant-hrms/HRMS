@@ -224,7 +224,7 @@ const fnf = {
   },
 };
 
-registerAgent({ id: 'payroll', name: 'Payroll Processing Agent', description: 'Runs and manages payroll through the existing payroll engine. Super Admin only.',
+registerAgent({ id: 'payroll', module: 'payroll', name: 'Payroll Processing Agent', description: 'Runs and manages payroll through the existing payroll engine. Super Admin only.',
   examples: ['Run payroll for November 2026', 'Show me pending payroll inputs', 'Generate payslips for November'], commands: [pendingInputs, validate, exceptions, reconciliation, payslips, run, recalc, finalize, fnf] });
 
 module.exports = { SCOPE_LIMIT };

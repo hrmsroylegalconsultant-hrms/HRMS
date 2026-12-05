@@ -5,6 +5,7 @@
 // selects a registered command id and its structured parameters. Free text is never turned into code, queries or URLs.
 const http = require('http');
 const { HttpError, audit } = require('../lib');
+const { getEntitlements, assertEnabled, MODULE_MAP } = require('../entitlements');
 const { AgentExecution } = require('../agentModels');
 const { Organization, Master, CtcComponent, Employee, PayrollPeriod } = require('../models');
 
@@ -20,8 +21,42 @@ const registerAgent = (a) => {
     commands.set(c.id, { required: [], optional: [], labels: {}, not: [], confirm: true, ...c, agent: a.id });
   }
 };
-const listAgents = () => [...agents.values()].map((a) => ({ id: a.id, name: a.name, description: a.description, examples: a.examples,
-  commands: a.commands.map((id) => { const c = commands.get(id); return { id, name: c.name, description: c.description, example: c.examples?.[0], confirm: c.confirm, required: c.required }; }) }));
+const listAgents = (entitlements) => [...agents.values()].map((a) => ({
+  id: a.id, name: a.name, description: a.description, examples: a.examples,
+  module: a.module || null,
+  enabled: !a.module || !entitlements || entitlements[a.module] === true,
+  commands: a.commands.map((id) => { const c = commands.get(id); return { id, name: c.name, description: c.description, example: c.examples?.[0], confirm: c.confirm, required: c.required }; }),
+}));
+const listAgentsFor = async (orgId) => listAgents(await getEntitlements(orgId));
+
+const requiredModules = (agent, cmd, params) => {
+  const set = new Set();
+  if (agent?.module) set.add(agent.module);
+  if (cmd?.module) set.add(cmd.module);
+  if (cmd?.modulesFor) for (const m of cmd.modulesFor(params) || []) if (m) set.add(m);
+  return [...set];
+};
+
+const MODULE_KEYWORDS = [
+  ['attendance', /\b(attendance|punch|regularization|shift|shifts|muster)\b/i],
+  ['leave', /\b(leave|leaves|unpaid leave)\b/i],
+  ['payroll', /\b(payroll|pay roll|payslip|payslips|salary|ctc|pf|esi|tds|fnf|full and final|cutoff|lop)\b/i],
+  ['recruitment', /\b(recruitment|requisition|candidate|candidates|interview|interviews|offer|offers|hiring)\b/i],
+  ['onboarding', /\b(onboarding|new hire|joining)\b/i],
+];
+const disabledModuleInText = (text, ent) => {
+  for (const [mod, rx] of MODULE_KEYWORDS) {
+    if (ent[mod] === false && rx.test(text)) return mod;
+  }
+  return null;
+};
+
+const assertCommandModules = async (ctx, cmd, params) => {
+  const agent = agents.get(cmd?.agent);
+  for (const mod of requiredModules(agent, cmd, params)) {
+    await assertEnabled(ctx.org, mod, { req: ctx.req, source: 'agent', detail: `${cmd.agent}:${cmd.id}` });
+  }
+};
 
 // ---------------------------------------------------------------- text helpers
 const SYNONYMS = [[/\bpay[\s-]?slips?\b|\bsalary (?:slips?|statements?)\b/g, 'payslip'], [/\bf\s*&\s*f\b|\bfnf\b|\bfull (?:and|&) final\b/g, 'fnf'], [/\bloss of pay\b/g, 'lop'],
@@ -143,7 +178,10 @@ const advance = async (ctx, ex, cmd, params) => {
     return save(ex, 'clarification', `${missing} needed`, { commandId: cmd.id, commandName: cmd.name, params: p, clarification: { kind: 'param', param: missing, question: cmd.labels[missing] || `Please provide ${missing}.`, options } });
   }
   let plan;
-  try { plan = await cmd.plan(ctx, p); } catch (e) { if (e instanceof HttpError) plan = { errors: [e.message] }; else throw e; }
+  try {
+    await assertCommandModules(ctx, cmd, p);
+    plan = await cmd.plan(ctx, p);
+  } catch (e) { if (e instanceof HttpError) plan = { errors: [e.message] }; else throw e; }
   plan = { summary: '', details: {}, warnings: [], errors: [], ...plan };
   ex.set({ commandId: cmd.id, commandName: cmd.name, params: plan.params || p, plan });
   if (plan.clarify) return save(ex, 'clarification', 'clarified', { clarification: plan.clarify, plan: undefined });
@@ -174,6 +212,18 @@ const handleMessage = async (ctx, { agentId, text, replyTo, choose }) => {
   text = String(text || '').trim().slice(0, 500);
   if (!text && !choose) throw new HttpError(400, 'Type an instruction');
   const base = { organizationId: ctx.org, userId: ctx.user._id, agentId };
+  const ent = await getEntitlements(ctx.org);
+  if (agent.module && ent[agent.module] === false) {
+    const ex = await newExec(ctx, agentId, text);
+    try { await assertEnabled(ctx.org, agent.module, { req: ctx.req, source: 'agent', detail: agentId }); }
+    catch (e) { return view(await save(ex, 'rejected', 'module disabled', { problems: [e.message], plan: { errors: [e.message] } })); }
+  }
+  const blockedInText = disabledModuleInText(text, ent);
+  if (blockedInText) {
+    const ex = await newExec(ctx, agentId, text);
+    try { await assertEnabled(ctx.org, blockedInText, { req: ctx.req, source: 'agent', detail: `${agentId}:keyword` }); }
+    catch (e) { return view(await save(ex, 'rejected', 'module disabled', { problems: [e.message], plan: { errors: [e.message] } })); }
+  }
   const pending = replyTo && /^[a-f0-9]{24}$/i.test(replyTo) ? await AgentExecution.findOne({ ...base, _id: replyTo, status: { $in: ['clarification', 'awaiting_confirmation'] } }) : null;
   const lk = await loadLookups(ctx);
 
@@ -232,7 +282,10 @@ const confirm = async (ctx, id) => {
   if (!locked) throw new HttpError(409, 'This action has already been confirmed');
   await audit(ctx.req, 'Agent Action Confirmed', { detail: `${ex.agentId}: ${cmd.id}`.slice(0, 280) });
   let plan;
-  try { plan = await cmd.plan(ctx, locked.params); } catch (e) { plan = { errors: [e instanceof HttpError ? e.message : 'The situation could not be re-checked'] }; } // state may have changed since the preview
+  try {
+    await assertCommandModules(ctx, cmd, locked.params);
+    plan = await cmd.plan(ctx, locked.params);
+  } catch (e) { plan = { errors: [e instanceof HttpError ? e.message : 'The situation could not be re-checked'] }; } // state may have changed since the preview
   if (plan.errors?.length || plan.clarify) { await audit(ctx.req, 'Agent Action Blocked', { detail: `${cmd.id}; ${plan.errors?.[0] || 'needs clarification'}`.slice(0, 280) }); return view(await save(locked, 'rejected', 're-check failed', { problems: plan.errors || ['The situation changed; give the instruction again'], plan: { ...locked.plan, errors: plan.errors || [] } })); }
   return view(await run(ctx, locked, cmd, plan));
 };
@@ -244,4 +297,4 @@ const cancel = async (ctx, id, note = 'Cancelled by the Super Admin') => {
 };
 const history = async (ctx, { agentId, limit = 30 }) => (await AgentExecution.find({ organizationId: ctx.org, ...(agentId && { agentId }) }).sort({ createdAt: -1 }).limit(Math.min(limit, 100)).lean()).map((e) => ({ ...view(e), userName: e.userName, affected: e.affected, confirmation: e.confirmation }));
 
-module.exports = { registerAgent, listAgents, agents, commands, handleMessage, confirm, cancel, history, callService, extract, matchCommands, norm, redact, monthOf, AGENT_ROLES, view, nowMonth };
+module.exports = { registerAgent, listAgents, listAgentsFor, agents, commands, handleMessage, confirm, cancel, history, callService, extract, matchCommands, norm, redact, monthOf, AGENT_ROLES, view, nowMonth };

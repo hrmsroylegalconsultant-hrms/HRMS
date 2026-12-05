@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 const { User, Session, Organization, Employee } = require('../models');
 const { token, hash } = require('../crypto');
 const { HttpError, bad, COOKIE, SESSION_MS, cookieOpts, readCookie, auth, permissionsFor, audit, platformAudit } = require('../lib');
+const { getEntitlements } = require('../entitlements');
 const scope = require('../tenantScope');
 
 const DUMMY = bcrypt.hashSync('not-a-real-password', 10); // keeps timing similar for unknown emails
@@ -10,12 +11,17 @@ const SEC = require('../security');
 const strong = (p) => !SEC.problem(p, SEC.DEFAULTS); // platform-level accounts use the default policy
 
 const me = async (req) => {
-  const [org, emp] = await Promise.all([Organization.findById(req.org).lean(), req.user.employeeId && Employee.findById(req.user.employeeId).lean()]);
+  const [org, emp, entitlements] = await Promise.all([
+    Organization.findById(req.org).lean(),
+    req.user.employeeId && Employee.findById(req.user.employeeId).lean(),
+    getEntitlements(req.org),
+  ]);
   return {
     user: { id: req.user.id, name: req.user.name, email: req.user.email, role: req.realRole, effectiveRole: req.role, mode: req.session.mode,
       isPrimary: req.user.isPrimary, lastLoginAt: req.user.lastLoginAt, employeeId: emp?._id, employeeCode: emp?.employeeId, avatar: emp?.profilePicture },
     org: { name: org.name, code: org.code, subdomain: org.subdomain, country: org.country, currency: org.currency, timezone: org.timezone, logo: org.logo },
     permissions: permissionsFor(req.role),
+    entitlements,
   };
 };
 
@@ -74,6 +80,7 @@ router.post('/logout', async (req, res) => {
 });
 
 router.get('/me', auth, async (req, res) => res.json(await me(req)));
+router.get('/entitlements', auth, async (req, res) => res.json({ entitlements: await getEntitlements(req.org) }));
 
 // Mode only changes what the server lets the session do; user.role is untouched.
 router.put('/mode', auth, async (req, res) => {

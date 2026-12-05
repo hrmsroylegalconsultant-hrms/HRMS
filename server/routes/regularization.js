@@ -5,11 +5,12 @@ const router = express.Router();
 const { Employee, Attendance, AttendancePunch, Regularization, ATT_STATUSES, REG_TYPES, FORMER } = require('../models');
 const { limiters } = require('../ratelimit');
 const { HttpError, bad, auth, audit, isId, paging } = require('../lib');
+const { requireModule } = require('../entitlements');
 const storage = require('../storage');
 const A = require('../attendance');
 const PC = require('../payrollConfig'); // Phase 9: payroll cut-offs apply to late attendance, leave and salary changes
 
-router.use(auth, (req, res, next) => (req.method === 'GET' ? next() : limiters.write(req, res, next)), express.json({ limit: '8mb' }));
+router.use('/regularizations', auth, requireModule('attendance'), (req, res, next) => (req.method === 'GET' ? next() : limiters.write(req, res, next)), express.json({ limit: '8mb' }));
 
 const AP = require('../approval');
 const { HR } = AP;

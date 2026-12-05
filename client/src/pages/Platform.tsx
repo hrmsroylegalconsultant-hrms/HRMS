@@ -6,7 +6,9 @@ import { btnDanger, btnGhost, btnPrimary, card, EmptyState, ErrorState, errMsg, 
 
 // The Platform Admin portal (admin.<base domain>). Separate session and accounts from every client HRMS.
 interface Admin { id: string; name: string; email: string; lastLoginAt?: string }
-interface Org { id: string; name: string; code: string; subdomain?: string; clientUrl?: string; legalName?: string; country: string; currency: string; timezone: string; primaryContact?: string; primaryEmail?: string; phone?: string; status: 'active' | 'inactive'; createdAt: string; counts?: { users: number; employees: number } }
+interface ModuleEntitlement { moduleKey: string; label: string; description: string; isEnabled: boolean; updatedAt?: string | null; updatedByName?: string | null; updatedByEmail?: string | null; disabledAt?: string | null; reason?: string | null }
+interface ModuleHistoryItem { id: string; moduleKey: string; moduleLabel: string; previousStatus: boolean; newStatus: boolean; changedByName?: string; changedByEmail?: string; reason?: string | null; at: string }
+interface Org { id: string; name: string; code: string; subdomain?: string; clientUrl?: string; legalName?: string; country: string; currency: string; timezone: string; primaryContact?: string; primaryEmail?: string; phone?: string; status: 'active' | 'inactive'; createdAt: string; counts?: { users: number; employees: number }; modules?: ModuleEntitlement[] }
 interface Admins { id: string; name: string; email: string; status: string; lastLoginAt?: string }
 interface Link { setupUrl: string; expiresAt: string }
 
@@ -129,8 +131,21 @@ const OrgDetail: React.FC<{ id: string; onChanged: () => void; onClose: () => vo
   const toast = useToast();
   const org = useAsync(() => api<Org>(`/platform/organizations/${id}`), [id]);
   const admins = useAsync(() => api<Admins[]>(`/platform/organizations/${id}/admins`), [id]);
+  const modHist = useAsync(() => api<{ items: ModuleHistoryItem[] }>(`/platform/organizations/${id}/modules/history?limit=15`), [id]);
   const [edit, setEdit] = useState(false); const [link, setLink] = useState<Link | null>(null); const [mk, setMk] = useState({ name: '', email: '' }); const [err, setErr] = useState<Record<string, string>>({}); const [busy, setBusy] = useState(false);
-  const refresh = () => { org.reload(); admins.reload(); onChanged(); };
+  const [modReason, setModReason] = useState(''); const [modBusy, setModBusy] = useState<string | null>(null); const [showHist, setShowHist] = useState(false);
+  const refresh = () => { org.reload(); admins.reload(); modHist.reload(); onChanged(); };
+  const toggleModule = async (m: ModuleEntitlement) => {
+    const next = !m.isEnabled;
+    if (!next && !window.confirm(`Disable ${m.label} for ${o?.name}? All ${m.label} pages, APIs, reports, settings, and bot commands will be blocked immediately.`)) return;
+    setModBusy(m.moduleKey);
+    try {
+      await api(`/platform/organizations/${id}/modules/${m.moduleKey}`, 'PUT', { isEnabled: next, reason: modReason.trim() || undefined });
+      toast(`${m.label} ${next ? 'enabled' : 'disabled'}`);
+      setModReason('');
+      refresh();
+    } catch (e) { toast(errMsg(e), 'error'); } finally { setModBusy(null); }
+  };
   const toggle = async (o: Org) => {
     if (o.status === 'active' && !window.confirm(`Deactivate ${o.name}? Everyone in the organization is signed out and cannot sign in until it is reactivated.`)) return;
     try { await api(`/platform/organizations/${id}/status`, 'POST', { status: o.status === 'active' ? 'inactive' : 'active' }); toast(o.status === 'active' ? 'Organization deactivated' : 'Organization activated'); refresh(); } catch (e) { toast(errMsg(e), 'error'); }
@@ -153,9 +168,59 @@ const OrgDetail: React.FC<{ id: string; onChanged: () => void; onClose: () => vo
             <div className="flex gap-2"><button className={btnGhost} onClick={() => setEdit(true)}>Edit</button><button className={o.status === 'active' ? btnDanger : btnPrimary} onClick={() => toggle(o)}>{o.status === 'active' ? 'Deactivate' : 'Activate'}</button></div>
           </div>
           <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-2 text-sm">
-            {([['Client URL', o.clientUrl || 'No subdomain set'], ['Legal name', o.legalName], ['Country', o.country], ['Currency', o.currency], ['Timezone', o.timezone], ['Primary contact', o.primaryContact], ['Primary email', o.primaryEmail], ['Phone', o.phone], ['Users', o.counts?.users], ['Employees', o.counts?.employees]] as [string, string | number | undefined][]).map(([k, v]) => (
+            {([['Organization ID', o.id], ['HRMS URL', o.clientUrl || 'No subdomain set'], ['Legal name', o.legalName], ['Country', o.country], ['Currency', o.currency], ['Timezone', o.timezone], ['Primary contact', o.primaryContact], ['Primary email', o.primaryEmail], ['Phone', o.phone], ['Users', o.counts?.users], ['Employees', o.counts?.employees]] as [string, string | number | undefined][]).map(([k, v]) => (
               <div key={k}><dt className="text-xs text-slate-500">{k}</dt><dd className="text-slate-900 dark:text-white break-all">{v ?? '—'}</dd></div>))}
           </dl>
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900 dark:text-white">Module Access Control</h3>
+                <p className="text-xs text-slate-500">Enable or disable HRMS modules for this tenant. Changes take effect immediately.</p>
+              </div>
+              <button type="button" className={btnGhost} onClick={() => setShowHist((v) => !v)}>{showHist ? 'Hide history' : 'Activation history'}</button>
+            </div>
+            <input className={inputCls} placeholder="Optional reason for module change (recorded in audit & history)" value={modReason} onChange={(e) => setModReason(e.target.value)} maxLength={300} />
+            <ul className="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-800 rounded-lg">
+              {(o.modules || []).map((m) => (
+                <li key={m.moduleKey} className="px-3 py-2.5 flex flex-wrap items-center justify-between gap-3 text-sm">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium text-slate-900 dark:text-white">{m.label}</span>
+                      <Pill on={m.isEnabled} yes="Enabled" no="Disabled" />
+                    </div>
+                    <div className="text-xs text-slate-500 mt-0.5">{m.description}</div>
+                    {m.updatedAt && (
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        Last modified {fmtDateTime(m.updatedAt)} by {m.updatedByName || m.updatedByEmail || 'Platform Admin'}
+                        {m.reason ? ` · "${m.reason}"` : ''}
+                      </div>
+                    )}
+                  </div>
+                  <button type="button" className={m.isEnabled ? btnDanger : btnPrimary} disabled={modBusy === m.moduleKey} onClick={() => toggleModule(m)}>
+                    {modBusy === m.moduleKey ? 'Saving…' : m.isEnabled ? 'Disable' : 'Enable'}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {showHist && (
+              <div className="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+                <div className="px-3 py-2 bg-slate-50 dark:bg-slate-900/60 text-xs font-medium text-slate-600 dark:text-slate-300">Module Activation History</div>
+                {!modHist.data?.items?.length ? <p className="p-3 text-xs text-slate-500">No module changes recorded yet.</p> : (
+                  <ul className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                    {modHist.data.items.map((h) => (
+                      <li key={h.id} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <span className="font-medium text-slate-900 dark:text-white">{h.moduleLabel}</span>: {h.previousStatus ? 'Enabled' : 'Disabled'} → <span className={h.newStatus ? 'text-emerald-600 font-medium' : 'text-rose-600 font-medium'}>{h.newStatus ? 'Enabled' : 'Disabled'}</span>
+                          {h.reason && <span className="text-slate-500"> · {h.reason}</span>}
+                        </div>
+                        <div className="text-slate-400">{h.changedByName || h.changedByEmail || 'Admin'} · {fmtDateTime(h.at)}</div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </section>
           <section>
             <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-2">Super Admin</h3>
             {link && <div className="mb-3"><LinkBox link={link} /></div>}
@@ -214,7 +279,7 @@ const PlatformAudit: React.FC = () => {
   return (
     <div className="space-y-4">
       <PageHeader title="Platform audit log" subtitle="Organization changes, platform admin actions, and refused cross-organization or platform access. Passwords and tokens are never recorded." />
-      <div className="flex gap-2"><FilterSelect label="All actions" value={action} onChange={(v) => { setAction(v); setPage(1); }} options={['Organization Created', 'Organization Updated', 'Organization Activated', 'Organization Deactivated', 'Subdomain Changed', 'Client Super Admin Created', 'Client Admin Access Reset', 'Client Admin Login', 'Cross-Tenant Access Attempt', 'Unauthorized Platform Access Attempt', 'Platform Admin Login', 'Failed Platform Login'].map((a) => ({ value: a, label: a }))} /></div>
+      <div className="flex gap-2"><FilterSelect label="All actions" value={action} onChange={(v) => { setAction(v); setPage(1); }} options={['Organization Created', 'Organization Updated', 'Organization Activated', 'Organization Deactivated', 'Subdomain Changed', 'Module Enabled', 'Module Disabled', 'Module Access Denied', 'Client Super Admin Created', 'Client Admin Access Reset', 'Client Admin Login', 'Cross-Tenant Access Attempt', 'Unauthorized Platform Access Attempt', 'Platform Admin Login', 'Failed Platform Login'].map((a) => ({ value: a, label: a }))} /></div>
       <div className={`${card} overflow-hidden`}>
         {loading && !data ? <Spinner /> : error ? <ErrorState error={error} onRetry={reload} /> : !data.items.length ? <EmptyState title="No entries" /> : (
           <>

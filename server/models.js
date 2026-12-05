@@ -1370,4 +1370,38 @@ const YearEndTaxRecord = mongoose.model('YearEndTaxRecord', (() => {
   return s;
 })(), 'year_end_tax_records');
 
-module.exports = { YearEndClosure, YearEndTaxRecord, YE_STAGES, PayrollReconRun, PayrollReconException, RECON_STATUSES, PayrollImport, PayrollAdjustment, PayrollInputHistory, PayrollConfiguration, PayrollRuleVersion, PAYROLL_CONFIG_TYPES, FnfConfig, FnfCase, FnfCalculation, FnfAdjustment, FnfRecovery, FnfException, FnfPaymentRecord, FnfCalculationHistory, FNF_STATUSES, FNF_LIVE, FNF_PAYMENT, FNF_ADJ_KINDS, PayrollOutput, BankDisbursement, BANK_STATUSES, PayrollArrear, PayrollRecovery, PayrollCalculationHistory, ARREAR_TYPES, ARREAR_STATUS, RECOVERY_TYPES, CLOSED_PERIOD, SYSTEM_INPUT_TYPES, NON_DISMISSIBLE, StatutoryRule, EmployeeTaxDetail, PayrollStatutoryRecord, STATUTORY_TYPES, STAT_FREQ, STATUTORY_TARGETS, PayrollConfig, PayrollPeriod, PayrollRecord, PayrollInput, PayrollException, PAYROLL_STATUSES, ACTIVE_PERIOD, PAYROLL_INPUT_TYPES, PROMETHOD, PAYROLL_EXC, CtcAssignment, CtcComponent, PfConfig, WageRule, CTC_TYPES, CTC_CALC, CTC_FREQ, CTC_CATEGORIES, WAGE_PERIODS, WAGE_ENFORCEMENT, Separation, SEP_TYPES, CLEARANCE, PlatformAdmin, PlatformSession, PlatformAuditLog, ReportSchedule, ReportRun, REPORT_FORMATS, REPORT_FREQUENCIES, AttendanceIntegration, IntegrationSync, EmployeeMapping, ExternalPunch, INTEGRATION_TYPES, INTEGRATION_HEALTH, LeavePolicy, LeaveRequest, LeaveBalance, LeaveTransaction, LEAVE_STATUSES, TXN_TYPES, SHIFT_TYPES, Shift, ShiftRotation, ShiftAssignment, ShiftChange, AttendanceLock, AttendanceChange, SOURCES, ATT_STATUSES, REG_TYPES, Attendance, AttendancePunch, Regularization, Organization, Counter, User, Session, Master, KINDS, HolidayCalendar, AttendanceCode, AttendanceConfig, LeaveType, ApprovalWorkflow, LeaveRecord, AttendanceRecord, Employee, EmployeeDocument, FORMER, PreviousEmployment, AuditLog, Notification };
+// ---------- Tenant-Level Module Entitlements (Master Admin Console) ----------
+const MODULE_KEYS = ['attendance', 'leave', 'payroll', 'recruitment', 'onboarding'];
+const ModuleEntitlement = mongoose.model('ModuleEntitlement', (() => {
+  const s = new Schema({
+    organizationId: org,
+    moduleKey: { type: String, enum: MODULE_KEYS, required: true },
+    isEnabled: { type: Boolean, default: true, required: true },
+    updatedBy: { type: ObjectId, ref: 'PlatformAdmin' },
+    updatedByName: String,
+    updatedByEmail: String,
+    disabledAt: Date,
+    reason: String,
+  }, { timestamps: true });
+  s.index({ organizationId: 1, moduleKey: 1 }, { unique: true });
+  return s;
+})(), 'module_entitlements');
+
+const ModuleEntitlementHistory = mongoose.model('ModuleEntitlementHistory', (() => {
+  const s = new Schema({
+    organizationId: org,
+    moduleKey: { type: String, enum: MODULE_KEYS, required: true },
+    previousStatus: { type: Boolean, required: true },
+    newStatus: { type: Boolean, required: true },
+    changedBy: { type: ObjectId, ref: 'PlatformAdmin' },
+    changedByName: String,
+    changedByEmail: String,
+    reason: String,
+    at: { type: Date, default: Date.now, index: true },
+  });
+  s.index({ organizationId: 1, at: -1 });
+  s.index({ organizationId: 1, moduleKey: 1, at: -1 });
+  return s;
+})(), 'module_entitlement_history');
+
+module.exports = { MODULE_KEYS, ModuleEntitlement, ModuleEntitlementHistory, YearEndClosure, YearEndTaxRecord, YE_STAGES, PayrollReconRun, PayrollReconException, RECON_STATUSES, PayrollImport, PayrollAdjustment, PayrollInputHistory, PayrollConfiguration, PayrollRuleVersion, PAYROLL_CONFIG_TYPES, FnfConfig, FnfCase, FnfCalculation, FnfAdjustment, FnfRecovery, FnfException, FnfPaymentRecord, FnfCalculationHistory, FNF_STATUSES, FNF_LIVE, FNF_PAYMENT, FNF_ADJ_KINDS, PayrollOutput, BankDisbursement, BANK_STATUSES, PayrollArrear, PayrollRecovery, PayrollCalculationHistory, ARREAR_TYPES, ARREAR_STATUS, RECOVERY_TYPES, CLOSED_PERIOD, SYSTEM_INPUT_TYPES, NON_DISMISSIBLE, StatutoryRule, EmployeeTaxDetail, PayrollStatutoryRecord, STATUTORY_TYPES, STAT_FREQ, STATUTORY_TARGETS, PayrollConfig, PayrollPeriod, PayrollRecord, PayrollInput, PayrollException, PAYROLL_STATUSES, ACTIVE_PERIOD, PAYROLL_INPUT_TYPES, PROMETHOD, PAYROLL_EXC, CtcAssignment, CtcComponent, PfConfig, WageRule, CTC_TYPES, CTC_CALC, CTC_FREQ, CTC_CATEGORIES, WAGE_PERIODS, WAGE_ENFORCEMENT, Separation, SEP_TYPES, CLEARANCE, PlatformAdmin, PlatformSession, PlatformAuditLog, ReportSchedule, ReportRun, REPORT_FORMATS, REPORT_FREQUENCIES, AttendanceIntegration, IntegrationSync, EmployeeMapping, ExternalPunch, INTEGRATION_TYPES, INTEGRATION_HEALTH, LeavePolicy, LeaveRequest, LeaveBalance, LeaveTransaction, LEAVE_STATUSES, TXN_TYPES, SHIFT_TYPES, Shift, ShiftRotation, ShiftAssignment, ShiftChange, AttendanceLock, AttendanceChange, SOURCES, ATT_STATUSES, REG_TYPES, Attendance, AttendancePunch, Regularization, Organization, Counter, User, Session, Master, KINDS, HolidayCalendar, AttendanceCode, AttendanceConfig, LeaveType, ApprovalWorkflow, LeaveRecord, AttendanceRecord, Employee, EmployeeDocument, FORMER, PreviousEmployment, AuditLog, Notification };

@@ -4,12 +4,12 @@ const router = require('express').Router();
 const { Employee, Master, Organization, Shift, ShiftRotation, ShiftAssignment, ShiftChange, Attendance, SHIFT_TYPES, FORMER } = require('../models');
 const { limiters } = require('../ratelimit');
 const { HttpError, bad, auth, can, allow, audit, isId, esc, paging } = require('../lib');
+const { requireModule } = require('../entitlements');
 const { currentRules } = require('./config');
 const A = require('../attendance');
 const SH = require('../shifts');
 
-router.use(auth);
-router.use((req, res, next) => (req.method === 'GET' ? next() : limiters.write(req, res, next)));
+router.use(['/shifts', '/shift-assignments', '/weekly-off', '/shift-history', '/shift-rotations', '/shift-calendar'], auth, requireModule('attendance'), (req, res, next) => (req.method === 'GET' ? next() : limiters.write(req, res, next)));
 
 const HR = ['super_admin', 'hr_admin'];
 const staff = allow('super_admin', 'hr_admin', 'manager');

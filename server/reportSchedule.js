@@ -8,6 +8,7 @@ const R = require('./reports');
 const X = require('./reportExport');
 const storage = require('./storage');
 const { HttpError, bad } = require('./lib');
+const { isEnabled } = require('./entitlements');
 
 const PERIODS = { yesterday: 'Yesterday', last_7_days: 'Last 7 days', last_30_days: 'Last 30 days', month_to_date: 'Month to date', previous_month: 'Previous month' };
 const FILTER_KEYS = ['employeeCode', 'departmentId', 'designationId', 'locationId', 'businessUnitId', 'employeeTypeId', 'managerId', 'employeeId', 'shiftId', 'leaveTypeId', 'status', 'type', 'employmentStatus', 'q'];
@@ -58,7 +59,9 @@ const parseSchedule = async (env, b) => {
   if (!name) errors.name = 'Enter a name';
   d.name = name;
   const rep = b.reportId === R.MUSTER.id ? R.MUSTER : R.REPORTS[b.reportId];
-  if (!rep) errors.reportId = 'Choose a report'; else if (!rep.roles.includes(env.role)) errors.reportId = 'You do not have access to this report';
+  if (!rep) errors.reportId = 'Choose a report';
+  else if (R.moduleOfReport(rep.id) && !env.entitlements?.[R.moduleOfReport(rep.id)]) errors.reportId = 'This module is disabled for your organization';
+  else if (!rep.roles.includes(env.role)) errors.reportId = 'You do not have access to this report';
   d.reportId = b.reportId;
   const f = {};
   if (b.filters && typeof b.filters === 'object') for (const k of FILTER_KEYS) if (b.filters[k] !== undefined && b.filters[k] !== '') f[k] = String(b.filters[k]).slice(0, 100);
@@ -99,6 +102,8 @@ const runSchedule = async (s, { now = new Date() } = {}) => {
   const run = { organizationId: s.organizationId, schedule: s._id, name: s.name, reportId: s.reportId, format: s.format, at: now, status: 'failed', recipients: s.recipients.length };
   let env;
   try {
+    const mod = R.moduleOfReport(s.reportId);
+    if (mod && !(await isEnabled(s.organizationId, mod))) throw new Error('This module is disabled for the organization');
     const user = await User.findOne({ _id: s.createdBy, organizationId: s.organizationId, status: 'active' });
     if (!user || !R.HRR.includes(user.role)) { await ReportSchedule.updateOne({ _id: s._id }, { active: false }); throw new Error('The person who created this schedule no longer has access, so it was switched off'); }
     env = await R.envForUser(user);

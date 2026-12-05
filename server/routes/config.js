@@ -3,10 +3,13 @@ const router = require('express').Router();
 const { Employee, Master, HolidayCalendar, AttendanceCode, AttendanceConfig, LeaveType, ApprovalWorkflow, Organization, FORMER } = require('../models');
 const { limiters } = require('../ratelimit');
 const { HttpError, bad, auth, can, audit, isId, esc } = require('../lib');
+const { requireModule } = require('../entitlements');
 const { attendanceDefaults } = require('../defaults');
 
 router.use(auth);
 router.use((req, res, next) => (req.method === 'GET' ? next() : limiters.write(req, res, next)));
+router.use('/attendance', requireModule('attendance'));
+router.use('/leave-types', requireModule('leave'));
 
 const CODE = /^[A-Z0-9_-]{1,12}$/;
 const CODE_MSG = 'Required: 1-12 letters, digits, - or _';

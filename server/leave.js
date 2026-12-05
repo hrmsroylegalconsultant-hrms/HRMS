@@ -154,7 +154,10 @@ const runCarryForward = async (orgId, { fromYear, employeeId, user }) => {
 // ---------- scheduled accrual ----------
 // Runs at start-up and then daily for every organization. Safe on several instances at once: postings are idempotent.
 const accrueAll = async () => {
-  for (const org of await Organization.find({ status: { $ne: 'inactive' } }).select('_id timezone').lean()) await runAccrual(org._id, { asOf: A.ymdIn(new Date(), org.timezone || 'Asia/Kolkata'), quietIfEmpty: true });
+  const { isEnabled } = require('./entitlements');
+  for (const org of await Organization.find({ status: { $ne: 'inactive' } }).select('_id timezone').lean()) {
+    if (await isEnabled(org._id, 'leave')) await runAccrual(org._id, { asOf: A.ymdIn(new Date(), org.timezone || 'Asia/Kolkata'), quietIfEmpty: true });
+  }
 };
 const startSchedule = (everyMs = 24 * 36e5) => {
   const tick = async () => { try { await accrueAll(); } catch (e) { console.error('scheduled leave accrual failed:', e.message); } };

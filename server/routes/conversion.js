@@ -6,6 +6,7 @@ const C = require('../configModels');
 const conversion = require('../conversion');
 const { limiters } = require('../ratelimit');
 const { HttpError, auth, can, isId } = require('../lib');
+const { requireModule } = require('../entitlements');
 
 router.use(auth, (req, res, next) => (req.method === 'GET' ? next() : limiters.write(req, res, next)));
 
@@ -33,7 +34,7 @@ router.post('/cases/:caseId/join', can('onboardingConvert'), async (req, res) =>
 });
 
 // The salary hand-off on its own (Super Admin): when it was skipped or refused during the joining
-router.post('/cases/:caseId/assign-ctc', can('ctcAssign'), async (req, res) => {
+router.post('/cases/:caseId/assign-ctc', requireModule('payroll'), can('ctcAssign'), async (req, res) => {
   const c = await loadCase(req);
   res.json(view(await conversion.assignCtc(req, c)));
 });

@@ -120,6 +120,7 @@ const versionGuard = async (ctx, type, effectiveFrom) => { // the new version mu
 const CUT_WORDS = { attendance: ['attendance'], leave: ['leave'], overtime: ['overtime', 'ot'], payrollInputs: ['payroll inputs', 'inputs', 'input'], salaryChanges: ['salary changes', 'salary revision', 'revisions'], bonus: ['bonus'], incentives: ['incentive', 'incentives'], reimbursements: ['reimbursement', 'reimbursements'], arrears: ['arrears', 'arrear'], recoveries: ['recoveries', 'recovery'] };
 const cutoff = {
   id: 'config.cutoff', name: 'Configure a payroll cutoff', description: 'Sets how many days after the period end a category of changes (attendance, leave, inputs, ...) is accepted, and whether later changes are allowed, warned or blocked.',
+  modulesFor: (p) => (p?.category === 'attendance' ? ['payroll', 'attendance'] : p?.category === 'leave' ? ['payroll', 'leave'] : ['payroll']),
   examples: ['Set the attendance cutoff to 5 days after period end from 2026-12-01'], phrases: [['cutoff'], ['set', 'configure', 'change', 'update', 'make']], not: ['show', 'what'], required: ['category', 'offset', 'effectiveFrom'],
   labels: { category: `Which category? (${Object.values(PC.CUT_CATEGORIES).join(', ')})`, offset: 'How many days after the period end? (use a negative number for days before)', effectiveFrom: EFFECTIVE_Q('the cutoff') }, confirm: true, service: 'POST /api/payroll-config/types/cutoffs (+ activate)',
   parse: (text) => {
@@ -192,5 +193,5 @@ const statutoryRefusal = {
   async execute() { return { message: '' }; },
 };
 
-registerAgent({ id: 'config', name: 'Configuration Agent', description: 'Configures salary components, PF, payroll cut-offs and LOP rules through the existing configuration services. Super Admin only.',
+registerAgent({ id: 'config', module: 'payroll', name: 'Configuration Agent', description: 'Configures salary components, PF, payroll cut-offs and LOP rules through the existing configuration services. Super Admin only.',
   examples: ['Set Basic to 50% of CTC', 'Make HRA 50% of Basic', 'Show the current PF configuration'], commands: [componentRule, addAllowance, pfRate, cutoff, lopRule, show, statutoryRefusal] });

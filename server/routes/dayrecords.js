@@ -3,9 +3,9 @@ const router = require('express').Router();
 const { Employee, LeaveType, AttendanceCode, LeaveRecord, AttendanceRecord } = require('../models');
 const { limiters } = require('../ratelimit');
 const { HttpError, bad, auth, allow, audit, isId } = require('../lib');
+const { isEnabled, assertEnabled } = require('../entitlements');
 
-router.use(auth);
-router.use((req, res, next) => (req.method === 'GET' ? next() : limiters.write(req, res, next)));
+router.use('/day-records', auth, (req, res, next) => (req.method === 'GET' ? next() : limiters.write(req, res, next)));
 
 const KINDS = {
   leave: { Model: LeaveRecord, Ref: LeaveType, field: 'leaveTypeId', label: 'Leave' },
@@ -21,9 +21,11 @@ const target = async (req, src) => {
 };
 
 router.get('/day-records', allow('super_admin', 'hr_admin'), async (req, res) => {
+  const [allowLeave, allowAtt] = await Promise.all([isEnabled(req.org, 'leave'), isEnabled(req.org, 'attendance')]);
+  if (!allowLeave && !allowAtt) throw new HttpError(403, 'Attendance and Leave Management are disabled for your organization.', { code: 'MODULE_DISABLED' });
   const { date, emp } = await target(req, req.query);
   const q = { organizationId: req.org, employee: emp._id, date };
-  const [leave, attendance] = await Promise.all([LeaveRecord.findOne(q).lean(), AttendanceRecord.findOne(q).lean()]);
+  const [leave, attendance] = await Promise.all([allowLeave ? LeaveRecord.findOne(q).lean() : null, allowAtt ? AttendanceRecord.findOne(q).lean() : null]);
   const [lt, ac] = await Promise.all([leave && LeaveType.findById(leave.leaveTypeId).lean(), attendance && AttendanceCode.findById(attendance.codeId).lean()]);
   res.json({ leave: leave ? { id: leave._id, type: lt?.name } : null, attendance: attendance ? { id: attendance._id, code: ac?.code, name: ac?.name } : null });
 });
@@ -31,6 +33,7 @@ router.get('/day-records', allow('super_admin', 'hr_admin'), async (req, res) =>
 router.post('/day-records/:kind', allow('super_admin', 'hr_admin'), async (req, res) => {
   const k = KINDS[req.params.kind];
   if (!k) throw new HttpError(404, 'Unknown record type');
+  await assertEnabled(req.org, req.params.kind, { req, source: 'api', detail: `POST /day-records/${req.params.kind}` });
   const { date, emp } = await target(req, req.body);
   const refId = req.body[k.field];
   if (!(isId(refId) && (await k.Ref.exists({ _id: refId, organizationId: req.org, active: true })))) throw bad({ [k.field]: 'Choose an active option' });
@@ -45,6 +48,7 @@ router.post('/day-records/:kind', allow('super_admin', 'hr_admin'), async (req, 
 router.delete('/day-records/:kind', allow('super_admin'), async (req, res) => {
   const k = KINDS[req.params.kind];
   if (!k) throw new HttpError(404, 'Unknown record type');
+  await assertEnabled(req.org, req.params.kind, { req, source: 'api', detail: `DELETE /day-records/${req.params.kind}` });
   const { date, emp } = await target(req, req.query);
   const rec = await k.Model.findOneAndDelete({ organizationId: req.org, employee: emp._id, date });
   if (!rec) throw new HttpError(404, `No ${k.label.toLowerCase()} record for that employee on that day`);

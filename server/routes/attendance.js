@@ -4,11 +4,11 @@ const router = require('express').Router();
 const { Employee, Master, Attendance, AttendancePunch, Regularization, AttendanceChange, AttendanceLock, ShiftChange, User, AttendanceIntegration, ATT_STATUSES, FORMER } = require('../models');
 const { limiters } = require('../ratelimit');
 const { HttpError, bad, auth, allow, can, audit, isId, esc, paging } = require('../lib');
+const { requireModule } = require('../entitlements');
 const A = require('../attendance');
 const PC = require('../payrollConfig'); // Phase 9: payroll cut-offs apply to late attendance, leave and salary changes
 
-router.use(auth);
-router.use((req, res, next) => (req.method === 'GET' ? next() : limiters.write(req, res, next)));
+router.use('/attendance', auth, requireModule('attendance'), (req, res, next) => (req.method === 'GET' ? next() : limiters.write(req, res, next)));
 
 const HR = ['super_admin', 'hr_admin'];
 const LABEL = { present: 'Present', absent: 'Absent', half_day: 'Half Day', weekly_off: 'Weekly Off', holiday: 'Holiday', leave: 'Leave', wfh: 'Work From Home', on_duty: 'On Duty', missed_punch: 'Missed Punch' };

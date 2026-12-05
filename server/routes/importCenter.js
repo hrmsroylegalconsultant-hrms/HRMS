@@ -11,6 +11,7 @@ const { Employee, Master, Attendance, AttendancePunch, AttendanceChange, LeaveTy
 const { ImportLog } = require('../configModels');
 const { limiters } = require('../ratelimit');
 const { HttpError, auth, can, audit, onLeaving, PERMISSIONS } = require('../lib');
+const { getEntitlements, assertEnabled } = require('../entitlements');
 const A = require('../attendance');
 const L = require('../leave');
 const SH = require('../shifts');
@@ -337,10 +338,13 @@ const TYPES = {
   },
 };
 
+const IMPORT_MODULE = { attendance: 'attendance', attendanceDelete: 'attendance', shiftAssignments: 'attendance', leaves: 'leave', ctc: 'payroll', ctcAssignment: 'payroll' };
 const allowed = (req, spec) => PERMISSIONS[spec.perm].includes(req.role);
-const specOf = (req) => {
+const specOf = async (req) => {
   const spec = TYPES[req.params.type];
   if (!spec || spec.href) throw new HttpError(404, 'Unknown import type');
+  const mod = IMPORT_MODULE[req.params.type];
+  if (mod) await assertEnabled(req.org, mod, { req, source: 'import_center', detail: req.params.type });
   if (!allowed(req, spec)) throw new HttpError(403, 'You do not have permission to do this');
   return spec;
 };
@@ -368,7 +372,8 @@ const analyse = async (req, spec, file) => {
 const strip = ({ data, ...rest }) => rest;
 
 router.get('/', async (req, res) => {
-  const types = Object.entries(TYPES).filter(([, s]) => allowed(req, s)).map(([key, s]) => ({
+  const ent = await getEntitlements(req.org);
+  const types = Object.entries(TYPES).filter(([key, s]) => allowed(req, s) && (!IMPORT_MODULE[key] || ent[IMPORT_MODULE[key]])).map(([key, s]) => ({
     key, label: s.label, group: s.group, hint: s.hint, href: s.href, destructive: !!s.destructive,
     columns: s.cols ? s.cols().map((c) => ({ label: c.label, required: c.required })) : [], extraColumns: !!s.dynamic,
   }));
@@ -377,7 +382,7 @@ router.get('/', async (req, res) => {
 });
 
 router.get('/:type/template', async (req, res) => {
-  const spec = specOf(req), ctx = await makeCtx(req);
+  const spec = await specOf(req), ctx = await makeCtx(req);
   const cols = spec.cols(ctx), extra = spec.template ? await spec.template(ctx) : [];
   const rows = [[...cols.map((c) => c.label), ...extra], [...cols.map((c) => c.sample), ...extra.map(() => '')]];
   if (req.query.format === 'xlsx') {
@@ -389,13 +394,13 @@ router.get('/:type/template', async (req, res) => {
 });
 
 router.post('/:type/validate', async (req, res) => {
-  const a = await analyse(req, specOf(req), req.body.file);
+  const a = await analyse(req, await specOf(req), req.body.file);
   res.json({ summary: a.summary, ignoredColumns: a.ignored, rows: a.rows.map(strip) });
 });
 
 // Re-checks the same file (nothing is trusted from the preview). With problem rows it refuses unless the caller chose to skip them.
 router.post('/:type', async (req, res) => {
-  const spec = specOf(req), a = await analyse(req, spec, req.body.file);
+  const spec = await specOf(req), a = await analyse(req, spec, req.body.file);
   const problems = a.summary.errors + a.summary.duplicates;
   if (problems && req.body.skipInvalid !== true) return res.status(409).json({ error: `${problems} row${problems === 1 ? '' : 's'} cannot be imported. Fix them, or choose to skip them. Nothing was imported.`, summary: a.summary, rows: a.rows.map(strip) });
   const created = [], skipped = a.rows.filter((r) => r.status !== 'ok').map((r) => ({ ...strip(r) }));

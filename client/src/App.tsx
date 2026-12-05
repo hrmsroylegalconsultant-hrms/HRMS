@@ -70,9 +70,16 @@ const PERM_ROUTES: Record<string, string> = { hierarchy: 'orgStructure', 'attend
   onboarding: 'onboardingView', 'onboarding-setup': 'onboardingManage', 'hiring-config': 'hiringConfig', 'email-settings': 'systemSettings', 'security-settings': 'systemSettings', 'website-feed': 'hiringConfig', interviews: 'interviewManage', offers: 'offerManage', recruitment: 'recruitmentView', jobs: 'recruitmentView', application: 'recruitmentCandidates', candidates: 'recruitmentCandidates', payroll: 'payrollView', 'payroll-periods': 'payrollView', 'payroll-process': 'payrollView', 'payroll-inputs': 'payrollView', 'payroll-history': 'payrollView', 'payroll-reports': 'payrollView', 'payroll-config': 'payrollConfig', 'payroll-control': 'payrollControl', 'year-end': 'yearEnd', 'statutory-config': 'statutoryConfig', 'employee-tax': 'employeeTax', fnf: 'fnfManage', 'import-center': 'importCenter', 'separation-reasons': 'separationConfig', 'separation-flow': 'separationConfig', 'separation-workflows': 'separationConfig' };
 const ADMIN_ONLY = ['org-settings', 'audit-logs', 'employees/new', 'employees/import', 'system-settings'];
 const NO_EMPLOYEE = ['employees', 'attendance-dashboard', 'leave-approvals', 'reports-dashboard', 'muster-roll', 'scheduled-reports', 'users', 'org-settings', 'day-records', 'approval-workflows', 'audit-logs', 'system-settings', 'ctc-components', 'minimum-wage', 'formula-builder', 'calculation-preview', 'ctc-assignment', 'payroll', 'payroll-periods', 'payroll-process', 'payroll-inputs', 'payroll-history', 'payroll-reports', 'payroll-config', 'payroll-control', 'year-end', 'statutory-config', 'employee-tax', 'fnf'];
+const MODULE_ROUTES: Record<string, string> = {
+  'attendance-dashboard': 'attendance', 'my-attendance': 'attendance', regularization: 'attendance', 'shift-calendar': 'attendance', 'shift-assignment': 'attendance', 'attendance-config': 'attendance', shifts: 'attendance', 'attendance-lock': 'attendance', integrations: 'attendance', 'integration-logs': 'attendance', 'employee-mapping': 'attendance', 'unmapped-records': 'attendance', 'import-attendance': 'attendance', 'muster-roll': 'attendance',
+  'leave-approvals': 'leave', 'leave-calendar': 'leave', 'leave-balance': 'leave', 'leave-manage': 'leave', 'leave-config': 'leave', 'leave-policies': 'leave',
+  'my-ctc': 'payroll', 'my-payslips': 'payroll', 'ctc-assignment': 'payroll', 'calculation-preview': 'payroll', 'ctc-components': 'payroll', 'minimum-wage': 'payroll', 'formula-builder': 'payroll', payroll: 'payroll', 'payroll-periods': 'payroll', 'payroll-process': 'payroll', 'payroll-inputs': 'payroll', 'payroll-history': 'payroll', 'payroll-reports': 'payroll', 'payroll-config': 'payroll', 'payroll-control': 'payroll', 'year-end': 'payroll', 'statutory-config': 'payroll', 'employee-tax': 'payroll', fnf: 'payroll', 'my-fnf': 'payroll',
+  recruitment: 'recruitment', jobs: 'recruitment', application: 'recruitment', candidates: 'recruitment', interviews: 'recruitment', 'my-interviews': 'recruitment', offers: 'recruitment', 'hiring-config': 'recruitment', 'website-feed': 'recruitment',
+  onboarding: 'onboarding', 'onboarding-setup': 'onboarding', 'onboarding-tasks': 'onboarding',
+};
 
 const Shell: React.FC = () => {
-  const { me, role, can } = useAuth();
+  const { me, role, can, hasModule } = useAuth();
   const hash = useHash();
   const [path, query = ''] = hash.split('?');
   const seg = path.split('/').filter(Boolean);
@@ -80,8 +87,10 @@ const Shell: React.FC = () => {
   const route = seg[0] === 'employees' ? 'employees' : key === 'report' ? 'reports-dashboard' : key === 'application' ? 'jobs' : key;
 
   let page: React.ReactNode;
+  const moduleBlocked = !!(MODULE_ROUTES[key] && !hasModule(MODULE_ROUTES[key]));
   const denied = (['super_admin', 'hr_admin'].includes(role) ? [] : ADMIN_ONLY).includes(path.replace(/\/$/, '') || key) || (role === 'employee' && NO_EMPLOYEE.includes(path.replace(/\/$/, ''))) || (role !== 'super_admin' && (key === 'users' || key === 'day-records')) || (MASTER_KINDS[key] ? !can(MASTER_KINDS[key].perm) : PERM_ROUTES[key] ? !can(PERM_ROUTES[key]) : false);
-  if (denied) page = <ErrorState error="You do not have access to this page." />;
+  if (moduleBlocked) page = <ErrorState error="This module is currently unavailable for your organization. Contact your administrator." />;
+  else if (denied) page = <ErrorState error="You do not have access to this page." />;
   else if (key === 'dashboard') page = <Home />;
   else if (key === 'overview') page = <Dashboard />;
   else if (key === 'employees' && seg[1] === 'new') page = <EmployeeForm />;
