@@ -25,9 +25,28 @@ const subdomainProblem = (s) => {
 // Never honoured in production, so production hostnames always decide the tenant.
 const devDefault = () => (process.env.NODE_ENV === 'production' ? '' : process.env.DEFAULT_TENANT || (process.env.NODE_ENV === 'test' ? 'rlc' : ''));
 
+const hostMap = () => {
+  const raw = process.env.HOST_TENANT_MAP || '';
+  const map = Object.create(null);
+  for (const entry of raw.split(',')) {
+    const idx = entry.indexOf('=');
+    if (idx <= 0) continue;
+    const h = entry.slice(0, idx).trim().toLowerCase();
+    const target = entry.slice(idx + 1).trim().toLowerCase();
+    if (h && target) map[h] = target;
+  }
+  return map;
+};
+
 // -> { kind: 'platform' } | { kind: 'tenant', sub } | { kind: 'unknown' }
 const parseHost = (hostname) => {
   const host = String(hostname || '').toLowerCase().replace(/\.$/, '');
+  const mapped = hostMap()[host];
+  if (mapped) {
+    if (mapped === PLATFORM_SUB) return { kind: 'platform' };
+    const sub = mapped.startsWith('careers.') ? mapped.slice(8) : mapped;
+    return subdomainProblem(sub) ? { kind: 'unknown' } : { kind: 'tenant', sub, careers: sub !== mapped };
+  }
   const base = baseDomain();
   if (host.endsWith('.' + base)) {
     const label = host.slice(0, -(base.length + 1));
