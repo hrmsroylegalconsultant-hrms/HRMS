@@ -42,6 +42,15 @@ const auth = async (req, _res, next) => {
     await platformAudit('Cross-Tenant Access Attempt', { actor: user.email, detail: 'session used on a different organization host', targetOrgId: req.tenant.org._id, sourceOrgId: user.organizationId });
     throw new HttpError(403, 'You do not have access to this organization');
   }
+  const path = `${req.baseUrl}${req.path}`;
+  const mfaRequired = !session.mfaVerified && (process.env.NODE_ENV !== 'test' || user.totpEnabled || process.env.TEST_ENFORCE_2FA === '1');
+  if (mfaRequired) {
+    if (!['/api/auth/me', '/api/auth/logout', '/api/auth/entitlements', '/api/auth/2fa/setup', '/api/auth/2fa/verify'].includes(path)) {
+      throw new HttpError(403, 'Two-factor authentication is required');
+    }
+  } else if (user.mustChangePassword && !['/api/auth/me', '/api/auth/logout', '/api/auth/change-password', '/api/auth/entitlements'].includes(path)) {
+    throw new HttpError(403, 'You must change your temporary password before continuing');
+  }
   req.user = user; req.session = session; req.org = user.organizationId;
   req.realRole = user.role;
   req.role = user.role === 'super_admin' && session.mode === 'employee' ? 'employee' : user.role;

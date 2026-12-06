@@ -13,7 +13,7 @@ const M = require('../recruitmentModels');
 const { Employee, Master, User, Organization } = require('../models');
 
 const PW = process.env.SEED_PASSWORD || 'Demo@12345';
-const ACME = 'acme.hrms.workfonic.com';
+const ACME = 'acme.hrms.theroylegalconsultant.com';
 const as = async (email, host, pw = PW) => { const a = request.agent(app); if (host) a.set('Host', host); assert.equal((await a.post('/api/auth/login').send({ email, password: pw })).status, 200); return a; };
 const PDF = { name: 'cv.pdf', data: Buffer.from('%PDF-1.4 test resume').toString('base64') };
 
@@ -234,9 +234,9 @@ describe('career portal', () => {
     await request(app).post('/api/careers/access').send({ email: 'stranger@example.com' });
     assert.equal(mailTo('stranger@example.com').length, 0);
     // the candidate host serves candidate APIs only
-    const h = request(app).get('/api/auth/me').set('Host', 'careers.rlc.hrms.workfonic.com');
+    const h = request(app).get('/api/auth/me').set('Host', 'careers.rlc.hrms.theroylegalconsultant.com');
     assert.equal((await h).status, 404);
-    assert.equal((await request(app).get('/api/careers/jobs').set('Host', 'careers.rlc.hrms.workfonic.com')).status, 200);
+    assert.equal((await request(app).get('/api/careers/jobs').set('Host', 'careers.rlc.hrms.theroylegalconsultant.com')).status, 200);
   });
 
   test('applying: validation, knockout flagging, confirmation mail, one application per job', async () => {

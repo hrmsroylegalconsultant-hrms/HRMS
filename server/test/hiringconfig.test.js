@@ -17,7 +17,7 @@ const { Employee, Master, User, Organization, AuditLog, PreviousEmployment, Empl
 const { decrypt } = require('../crypto');
 
 const PW = process.env.SEED_PASSWORD || 'Demo@12345';
-const ACME = 'acme.hrms.workfonic.com';
+const ACME = 'acme.hrms.theroylegalconsultant.com';
 const as = async (email, host, pw = PW) => { const a = request.agent(app); if (host) a.set('Host', host); assert.equal((await a.post('/api/auth/login').send({ email, password: pw })).status, 200); return a; };
 const PDF = (t = 'x', pad = 0) => ({ name: 'doc.pdf', data: Buffer.from(`%PDF-1.4 ${t}${' '.repeat(pad)}`).toString('base64') });
 const PNG = { name: 'scan.png', data: Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]).toString('base64') };

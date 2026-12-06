@@ -1,4 +1,4 @@
-// Platform Admin API (admin.<BASE_DOMAIN> only; mounted behind platformOnly). The only code that deliberately works across organizations.
+// Platform Admin API (console.<BASE_DOMAIN> only; mounted behind platformOnly). The only code that deliberately works across organizations.
 // Cross-organization endpoints, by design: organizations CRUD/status, creating or resetting a client Super Admin, and the platform audit log.
 // Everything here takes the organization from the route (an admin choosing a tenant), never from a body field, and always filters by it explicitly.
 const router = require('express').Router();

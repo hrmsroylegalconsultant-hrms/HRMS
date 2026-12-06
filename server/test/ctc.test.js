@@ -29,7 +29,7 @@ before(async () => {
   const org = await Organization.create({ name: 'Acme', code: 'ACM', subdomain: 'acme' });
   await User.create({ organizationId: org._id, email: 'hr@acme.test', name: 'Acme HR', role: 'super_admin', passwordHash: await bcrypt.hash('Acme@12345', 4) });
   hr = admin;
-  acme = await as('hr@acme.test', 'acme.hrms.workfonic.com', 'Acme@12345');
+  acme = await as('hr@acme.test', 'acme.hrms.theroylegalconsultant.com', 'Acme@12345');
 });
 after(async () => { await mongoose.connection.dropDatabase(); await mongoose.disconnect(); });
 
@@ -394,7 +394,7 @@ describe('standard salary structure (seeded formulas, temporary CTC input)', () 
   before(async () => {
     const org = await Organization.create({ name: 'Zed', code: 'ZED', subdomain: 'zed' }); orgId = org._id; // own organization: no components of its own yet
     await User.create({ organizationId: orgId, email: 'hr@zed.test', name: 'Zed HR', role: 'super_admin', passwordHash: await bcrypt.hash('Zed@12345', 4) });
-    zed = await as('hr@zed.test', 'zed.hrms.workfonic.com', 'Zed@12345');
+    zed = await as('hr@zed.test', 'zed.hrms.theroylegalconsultant.com', 'Zed@12345');
     assert.equal(await seedSalaryStructureFor(orgId), 7);
     assert.equal(await seedSalaryStructureFor(orgId), 0); // idempotent, never overwrites
     ok(await zed.post(`${P}/pf-configs`).send({ employeeRate: 12, employerRate: 12, wageCeiling: 15000, applicableComponents: ['BASIC'], effectiveFrom: '2026-01-01', status: 'active' }), 201);

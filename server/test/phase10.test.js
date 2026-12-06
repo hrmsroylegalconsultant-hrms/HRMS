@@ -42,7 +42,7 @@ before(async () => {
   orgId = (await Organization.findOne({ code: 'RLC' }))._id;
   const other = await Organization.create({ name: 'Acme', code: 'ACM', subdomain: 'acme' }); acmeOrgId = other._id;
   await User.create({ organizationId: acmeOrgId, email: 'sa@acme.test', name: 'Acme SA', role: 'super_admin', passwordHash: await bcrypt.hash('Acme@12345', 4) });
-  acme = await as('sa@acme.test', 'acme.hrms.workfonic.com', 'Acme@12345');
+  acme = await as('sa@acme.test', 'acme.hrms.theroylegalconsultant.com', 'Acme@12345');
   ok(await sa.post(`${CT}/ctc-components`).send({ effectiveFrom: '2026-01-01', status: 'active', frequency: 'monthly', type: 'earning', calculationType: 'fixed', amount: 0, name: 'Basic', code: 'BASIC', basicWage: true, displayOrder: 1 }), 201);
   await Employee.updateMany({ organizationId: orgId }, { payrollEligible: false });
   const base = await Employee.findOne({ organizationId: orgId, employeeId: 'RLC0004' });

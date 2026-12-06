@@ -85,10 +85,13 @@ const redeemLink = async (orgId, t) => {
   await M.CandidateAccount.updateOne({ organizationId: orgId, email: l.email, verifiedAt: null }, { verifiedAt: new Date() }); // opening the emailed link proves the address
   return startSession(orgId, l.email, l.requisitionId);
 };
-// Every candidate link points at the careers host (careers.<org>.<BASE_DOMAIN>); a host that is not under BASE_DOMAIN (local dev) is used as is.
+// Every candidate link points at the careers host (careers.<BASE_DOMAIN> or careers.<org>.<BASE_DOMAIN>); a host that is not under BASE_DOMAIN (local dev) is used as is.
 const origin = (req) => {
   const host = req.get('host');
-  const careers = /^careers\./.test(host) || !host.split(':')[0].endsWith('.' + require('./tenant').baseDomain());
+  const hostname = host.split(':')[0].toLowerCase();
+  const base = require('./tenant').baseDomain();
+  const isBaseOrSub = hostname === base || hostname.endsWith('.' + base);
+  const careers = /^careers\./.test(hostname) || !isBaseOrSub;
   return `${req.protocol}://${careers ? '' : 'careers.'}${host}`;
 };
 

@@ -1,5 +1,5 @@
 // Phase 9: multi-tenant URL + organization architecture. Everything goes through the real HTTP stack with real Host headers
-// (admin.hrms.workfonic.com, rlc.hrms.workfonic.com, acme.hrms.workfonic.com). Runs against the throwaway hrms_test database.
+// (console.hrms.theroylegalconsultant.com, rlc.hrms.theroylegalconsultant.com, acme.hrms.theroylegalconsultant.com). Runs against the throwaway hrms_test database.
 process.env.NODE_ENV = 'test';
 require('dotenv').config({ quiet: true });
 const { test, before, after, describe } = require('node:test');
@@ -14,7 +14,7 @@ const M = require('../models');
 const { Employee, User, Session, Organization, PlatformAuditLog, PlatformAdmin, AuditLog } = M;
 
 const PW = process.env.SEED_PASSWORD || 'Demo@12345';
-const ROY = 'rlc.hrms.workfonic.com', ACME = 'acme.hrms.workfonic.com', ADMIN = 'admin.hrms.workfonic.com';
+const ROY = 'rlc.hrms.theroylegalconsultant.com', ACME = 'acme.hrms.theroylegalconsultant.com', ADMIN = 'console.hrms.theroylegalconsultant.com';
 const ok = (r, s = 200) => { assert.equal(r.status, s, JSON.stringify(r.body)); return r.body; };
 const at = (host) => request.agent(app).set('Host', host);
 const login = async (host, email, password = PW) => { const a = at(host); const r = await a.post('/api/auth/login').send({ email, password }); return { a, r }; };
@@ -35,17 +35,22 @@ before(async () => {
 after(async () => { await mongoose.connection.dropDatabase(); await mongoose.disconnect(); });
 
 describe('hostname parsing', () => {
-  test('admin host is the platform, other labels are tenants', () => {
-    assert.deepEqual(parseHost('admin.hrms.workfonic.com'), { kind: 'platform' });
-    assert.deepEqual(parseHost('Rlc.HRMS.workfonic.com'), { kind: 'tenant', sub: 'rlc' });
-    assert.deepEqual(parseHost('acme.hrms.workfonic.com'), { kind: 'tenant', sub: 'acme' });
+  test('console host is the platform, other labels are tenants', () => {
+    assert.deepEqual(parseHost('console.hrms.theroylegalconsultant.com'), { kind: 'platform' });
+    assert.deepEqual(parseHost('Rlc.HRMS.theroylegalconsultant.com'), { kind: 'tenant', sub: 'rlc', careers: false });
+    assert.deepEqual(parseHost('acme.hrms.theroylegalconsultant.com'), { kind: 'tenant', sub: 'acme', careers: false });
   });
   test('reserved, nested, malformed and foreign hosts never resolve to a tenant', () => {
     process.env.NODE_ENV = 'production';
+    const prevDefault = process.env.DEFAULT_TENANT;
+    delete process.env.DEFAULT_TENANT;
     try {
-      for (const r of RESERVED.filter((x) => x !== 'admin')) assert.equal(parseHost(`${r}.hrms.workfonic.com`).kind, 'unknown', r);
-      for (const h of ['a.b.hrms.workfonic.com', '-x.hrms.workfonic.com', 'x_y.hrms.workfonic.com', 'hrms.workfonic.com', 'rlc.hrms.workfonic.com.evil.com', 'roy.evil.com', '']) assert.equal(parseHost(h).kind, 'unknown', h);
-    } finally { process.env.NODE_ENV = 'test'; }
+      for (const r of RESERVED.filter((x) => x !== 'console')) assert.equal(parseHost(`${r}.hrms.theroylegalconsultant.com`).kind, 'unknown', r);
+      for (const h of ['a.b.hrms.theroylegalconsultant.com', '-x.hrms.theroylegalconsultant.com', 'x_y.hrms.theroylegalconsultant.com', 'hrms.theroylegalconsultant.com', 'rlc.hrms.theroylegalconsultant.com.evil.com', 'roy.evil.com', '']) assert.equal(parseHost(h).kind, 'unknown', h);
+    } finally {
+      process.env.NODE_ENV = 'test';
+      if (prevDefault !== undefined) process.env.DEFAULT_TENANT = prevDefault;
+    }
   });
   test('production never falls back to a default tenant', () => {
     process.env.NODE_ENV = 'production';
@@ -82,7 +87,7 @@ describe('client creation by the platform admin', () => {
   });
   test('creates an organization with its client URL and starter configuration', async () => {
     const b = ok(await platform.post('/api/platform/organizations').send({ name: 'Acme Industries', code: 'ACME', subdomain: 'acme', legalName: 'Acme Industries Pvt Ltd', country: 'India', currency: 'INR', timezone: 'Asia/Kolkata', primaryContact: 'Wile Coyote', primaryEmail: 'wile@acme.test', phone: '+91 98300 00000' }), 201);
-    assert.equal(b.clientUrl, 'https://acme.hrms.workfonic.com');
+    assert.equal(b.clientUrl, 'https://acme.hrms.theroylegalconsultant.com');
     assert.equal(b.status, 'active');
     acmeOrg = await Organization.findById(b.id);
     assert.ok(await M.LeaveType.countDocuments({ organizationId: acmeOrg._id }), 'defaults seeded');
@@ -120,7 +125,7 @@ describe('client creation by the platform admin', () => {
     ok(await platform.put(`/api/platform/organizations/${acmeOrg.id}`).send({ phone: '+91 98300 11111' }));
     assert.ok((await audits('Organization Updated')).length);
     const b = ok(await platform.put(`/api/platform/organizations/${acmeOrg.id}`).send({ subdomain: 'acme2' }));
-    assert.equal(b.clientUrl, 'https://acme2.hrms.workfonic.com');
+    assert.equal(b.clientUrl, 'https://acme2.hrms.theroylegalconsultant.com');
     assert.equal((await at(ACME).get('/api/tenant')).status, 404);
     ok(await platform.put(`/api/platform/organizations/${acmeOrg.id}`).send({ subdomain: 'acme' }));
     assert.equal((await audits('Subdomain Changed')).length, 2);
@@ -137,10 +142,10 @@ describe('tenant resolution', () => {
   });
   test('unknown subdomain: Organization not found, on every API path, before any data loads', async () => {
     for (const p of ['/api/tenant', '/api/auth/login', '/api/employees']) {
-      const r = p === '/api/auth/login' ? await at('ghost.hrms.workfonic.com').post(p).send({ email: 'a@b.co', password: 'x' }) : await at('ghost.hrms.workfonic.com').get(p);
+      const r = p === '/api/auth/login' ? await at('ghost.hrms.theroylegalconsultant.com').post(p).send({ email: 'a@b.co', password: 'x' }) : await at('ghost.hrms.theroylegalconsultant.com').get(p);
       assert.equal(r.status, 404, p); assert.equal(r.body.error, 'Organization not found');
     }
-    assert.equal((await at('www.hrms.workfonic.com').get('/api/tenant')).body.error, 'Organization not found');
+    assert.equal((await at('www.hrms.theroylegalconsultant.com').get('/api/tenant')).body.error, 'Organization not found');
   });
   test('the organization cannot be chosen by query, body or header', async () => {
     const r = await at(ROY).get(`/api/tenant?organizationId=${acmeOrg.id}&subdomain=acme`).set('X-Organization', 'acme').set('X-Forwarded-Host', ACME);

@@ -12,7 +12,7 @@ export default defineConfig(() => {
       },
     },
     server: {
-      allowedHosts: ['.localhost', '.workfonic.com'], // tenant subdomains, e.g. rlc.hrms.localhost / admin.hrms.localhost
+      allowedHosts: ['.localhost', '.theroylegalconsultant.com'], // tenant subdomains, e.g. rlc.hrms.localhost / console.hrms.localhost
       proxy: {'/api': 'http://localhost:4000'},
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.

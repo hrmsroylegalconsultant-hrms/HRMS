@@ -32,7 +32,7 @@ before(async () => {
   const other = await Organization.create({ name: 'Acme', code: 'ACM', subdomain: 'acme' });
   acmeOrgId = other._id;
   await User.create({ organizationId: acmeOrgId, email: 'sa@acme.test', name: 'Acme SA', role: 'super_admin', passwordHash: await bcrypt.hash('Acme@12345', 4) });
-  acme = await as('sa@acme.test', 'acme.hrms.workfonic.com', 'Acme@12345');
+  acme = await as('sa@acme.test', 'acme.hrms.theroylegalconsultant.com', 'Acme@12345');
   await Employee.updateMany({ organizationId: orgId }, { payrollEligible: false }); // nothing to calculate: these tests are about dates and rules
   emp = await Employee.findOne({ organizationId: orgId, employeeId: 'RLC0004' });
   ok(await sa.post(`${CT}/ctc-components`).send({ effectiveFrom: '2026-01-01', status: 'active', frequency: 'monthly', type: 'earning', calculationType: 'manual', amount: 0, name: 'Bonus', code: 'PBONUS', category: 'bonus', displayOrder: 1 }), 201);

@@ -50,7 +50,7 @@ router.put('/org', allow('super_admin'), async (req, res) => {
 });
 
 // ---------- users ----------
-const userView = (u) => ({ id: u._id, name: u.name, email: u.email, role: u.role, status: u.status, isPrimary: u.isPrimary, lastLoginAt: u.lastLoginAt, employeeId: u.employeeId });
+const userView = (u) => ({ id: u._id, name: u.name, email: u.email, role: u.role, status: u.status, isPrimary: u.isPrimary, totpEnabled: !!u.totpEnabled, lastLoginAt: u.lastLoginAt, employeeId: u.employeeId });
 const ROLES = ['super_admin', 'hr_admin', 'manager', 'employee', 'hiring_manager', 'recruiter'];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -121,6 +121,17 @@ router.post('/users/:id/status', allow('super_admin'), async (req, res) => {
   await u.save();
   if (u.status === 'inactive') await Session.deleteMany({ userId: u._id });
   await audit(req, 'User Updated', { detail: `Status: ${u.status}` });
+  res.json(userView(u));
+});
+
+router.post('/users/:id/reset-2fa', allow('super_admin'), async (req, res) => {
+  const u = await target(req);
+  u.totpEnabled = false;
+  u.totpSecretEnc = undefined;
+  u.totpPendingEnc = undefined;
+  await u.save();
+  await Session.deleteMany({ userId: u._id });
+  await audit(req, '2FA Reset', { detail: `User: ${u.email}` });
   res.json(userView(u));
 });
 

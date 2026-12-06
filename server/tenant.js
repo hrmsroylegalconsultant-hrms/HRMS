@@ -1,14 +1,17 @@
 // Centralised tenant resolution. The ONLY place that parses the hostname.
-//   admin.<BASE_DOMAIN>      -> platform admin portal
+//   console.<BASE_DOMAIN>    -> platform admin portal (master admin)
+//   careers.<BASE_DOMAIN>    -> default tenant's candidate/careers site (when DEFAULT_TENANT is set)
+//   <BASE_DOMAIN>            -> default tenant's HRMS (when DEFAULT_TENANT is set)
 //   <sub>.<BASE_DOMAIN>      -> that organization's HRMS
+//   careers.<sub>.<BASE_DOMAIN> -> that organization's candidate/careers site
 // Nothing here trusts a URL parameter, body field, header other than Host (X-Forwarded-Host only if TRUST_PROXY is set) or cookie.
 const { HttpError } = require('./lib');
 const { Organization } = require('./models');
 const scope = require('./tenantScope');
 
-const baseDomain = () => String(process.env.BASE_DOMAIN || 'hrms.workfonic.com').toLowerCase();
-const PLATFORM_SUB = 'admin';
-const RESERVED = ['admin', 'www', 'api', 'app', 'mail', 'support', 'help', 'docs'];
+const baseDomain = () => String(process.env.BASE_DOMAIN || 'hrms.theroylegalconsultant.com').toLowerCase();
+const PLATFORM_SUB = 'console';
+const RESERVED = ['admin', 'console', 'careers', 'www', 'api', 'app', 'mail', 'support', 'help', 'docs'];
 const SUBDOMAIN_RE = /^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$/;
 
 // Why a subdomain cannot be used, or null. Shared by the platform admin API and host parsing.
@@ -48,9 +51,16 @@ const parseHost = (hostname) => {
     return subdomainProblem(sub) ? { kind: 'unknown' } : { kind: 'tenant', sub, careers: sub !== mapped };
   }
   const base = baseDomain();
+  const rootSub = (process.env.DEFAULT_TENANT || '').trim().toLowerCase();
+  if (host === base && rootSub && !subdomainProblem(rootSub)) {
+    return { kind: 'tenant', sub: rootSub };
+  }
   if (host.endsWith('.' + base)) {
     const label = host.slice(0, -(base.length + 1));
     if (label === PLATFORM_SUB) return { kind: 'platform' };
+    if (label === 'careers' && rootSub && !subdomainProblem(rootSub)) {
+      return { kind: 'tenant', sub: rootSub, careers: true };
+    }
     const sub = label.startsWith('careers.') ? label.slice(8) : label; // careers.<sub>.<BASE_DOMAIN> is the same organization's candidate site
     return subdomainProblem(sub) ? { kind: 'unknown' } : { kind: 'tenant', sub, careers: sub !== label };
   }
@@ -77,4 +87,4 @@ const resolveTenant = async (req, _res, next) => {
 const tenantOnly = (req, _res, next) => (req.tenant?.kind === 'tenant' ? next() : next(new HttpError(404, 'Not found')));
 const platformOnly = (req, _res, next) => (req.tenant?.kind === 'platform' ? next() : next(new HttpError(404, 'Not found')));
 
-module.exports = { baseDomain, RESERVED, subdomainProblem, parseHost, resolveTenant, tenantOnly, platformOnly };
+module.exports = { baseDomain, PLATFORM_SUB, RESERVED, subdomainProblem, parseHost, resolveTenant, tenantOnly, platformOnly };

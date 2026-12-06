@@ -50,7 +50,7 @@ export const ROLE_LABEL: Record<string, string> = { super_admin: 'Super Admin', 
 export const STATUS_LABEL: Record<string, string> = { active: 'Active', probation: 'Probation', notice_period: 'Notice Period', on_hold: 'On Hold', resigned: 'Resigned', terminated: 'Terminated', inactive: 'Inactive' };
 
 export interface Me {
-  user: { id: string; name: string; email: string; role: string; effectiveRole: string; mode: 'admin' | 'employee'; isPrimary: boolean; lastLoginAt?: string; employeeId?: string; employeeCode?: string; avatar?: string };
+  user: { id: string; name: string; email: string; role: string; effectiveRole: string; mode: 'admin' | 'employee'; isPrimary: boolean; lastLoginAt?: string; mustChangePassword?: boolean; mfaRequired?: boolean; totpEnabled?: boolean; employeeId?: string; employeeCode?: string; avatar?: string };
   org: { name: string; code: string; subdomain?: string; country: string; currency: string; timezone: string; logo?: string };
   permissions: string[];
   entitlements?: Record<string, boolean>;

@@ -374,7 +374,7 @@ describe('organization data isolation', () => {
       wf: await ApprovalWorkflow.create({ organizationId: org._id, name: 'Leave', requestType: 'leave', levels: [{ sequence: 1, approverType: 'hr_manager' }] }),
       emp: await Employee.create({ organizationId: org._id, employeeId: 'OTH0001', firstName: 'Out', lastName: 'Sider', officialEmail: 'out@other.test', dateOfJoining: new Date() }),
     };
-    other = await as('hr@other.test', 'other.hrms.workfonic.com');
+    other = await as('hr@other.test', 'other.hrms.theroylegalconsultant.com');
     mine = await as('hr@demohrms.com');
   });
   test("lists only show the caller's own organization", async () => {

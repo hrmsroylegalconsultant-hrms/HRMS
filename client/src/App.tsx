@@ -7,7 +7,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import { ComingSoon, ErrorState, Spinner, UiProvider } from './components/ui';
 import { AppBar, ModeBanner, Navbar, SettingsBack } from './components/Layout';
 import { AgentAssistant } from './components/AgentAssistant';
-import { ForgotPage, LoginPage, ResetPage } from './pages/AuthPages';
+import { ChangePasswordPage, ForgotPage, LoginPage, ResetPage, TwoFactorPage } from './pages/AuthPages';
 import { Dashboard, Home } from './pages/Dashboards';
 import { EmployeeList } from './pages/Employees';
 import { EmployeeForm } from './pages/EmployeeForm';
@@ -194,6 +194,8 @@ const Gate: React.FC = () => {
     if (path === 'reset') return <ResetPage token={new URLSearchParams(query).get('token') || ''} />;
     return <LoginPage />;
   }
+  if (me.user.mfaRequired) return <TwoFactorPage />;
+  if (me.user.mustChangePassword) return <ChangePasswordPage />;
   return <Shell />;
 };
 

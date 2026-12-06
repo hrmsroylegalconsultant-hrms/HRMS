@@ -37,7 +37,7 @@ before(async () => {
   orgId = (await Organization.findOne({ code: 'RLC' }))._id;
   const other = await Organization.create({ name: 'Acme', code: 'ACM', subdomain: 'acme' });
   await User.create({ organizationId: other._id, email: 'sa@acme.test', name: 'Acme SA', role: 'super_admin', passwordHash: await bcrypt.hash('Acme@12345', 4) });
-  acme = await as('sa@acme.test', 'acme.hrms.workfonic.com', 'Acme@12345');
+  acme = await as('sa@acme.test', 'acme.hrms.theroylegalconsultant.com', 'Acme@12345');
 
   const comp = (o) => ({ effectiveFrom: '2026-01-01', status: 'active', frequency: 'monthly', type: 'earning', calculationType: 'fixed', amount: 0, ...o });
   for (const c of [
@@ -443,7 +443,7 @@ describe('history, tenancy and data protection', () => {
     assert.equal(ok(await acme.get(`${FNF}/exits`)).items.length, 0);
     assert.equal((await acme.get(`${FNF}/cases/${caseId}/statement`)).status, 404);
     const cookie = (await request(app).post('/api/auth/login').send({ email: 'admin@demohrms.com', password: PW })).headers['set-cookie'];
-    assert.equal((await request(app).get(`${FNF}/cases`).set('Host', 'acme.hrms.workfonic.com').set('Cookie', cookie)).status, 403, 'a session from another organization is refused');
+    assert.equal((await request(app).get(`${FNF}/cases`).set('Host', 'acme.hrms.theroylegalconsultant.com').set('Cookie', cookie)).status, 403, 'a session from another organization is refused');
     for (const m of [FnfCase, FnfCalculation, FnfAdjustment, FnfRecovery, FnfException, FnfPaymentRecord, FnfCalculationHistory, FnfConfig]) {
       assert.equal(await m.countDocuments({ organizationId: { $exists: false } }), 0, `${m.modelName} documents all carry organizationId`);
       assert.ok(m.schema.indexes().some(([k]) => k.organizationId === 1), `${m.modelName} is indexed by organizationId`);

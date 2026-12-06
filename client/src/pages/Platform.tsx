@@ -4,7 +4,7 @@ import { api, ApiError, fmtDate, fmtDateTime, qs } from '../api';
 import { useTheme } from '../context/ThemeContext';
 import { btnDanger, btnGhost, btnPrimary, card, EmptyState, ErrorState, errMsg, Field, FilterSelect, inputCls, Modal, PageHeader, Pagination, Pill, SearchBox, Spinner, Th, useAsync, useDebounced, useToast } from '../components/ui';
 
-// The Platform Admin portal (admin.<base domain>). Separate session and accounts from every client HRMS.
+// The Platform Admin portal (console.<base domain>). Separate session and accounts from every client HRMS.
 interface Admin { id: string; name: string; email: string; lastLoginAt?: string }
 interface ModuleEntitlement { moduleKey: string; label: string; description: string; isEnabled: boolean; updatedAt?: string | null; updatedByName?: string | null; updatedByEmail?: string | null; disabledAt?: string | null; reason?: string | null }
 interface ModuleHistoryItem { id: string; moduleKey: string; moduleLabel: string; previousStatus: boolean; newStatus: boolean; changedByName?: string; changedByEmail?: string; reason?: string | null; at: string }
@@ -76,7 +76,7 @@ const PlatformReset: React.FC<{ token: string }> = ({ token }) => {
 };
 
 // ---------- organizations ----------
-let BASE = 'hrms.workfonic.com'; // replaced by the server's BASE_DOMAIN after sign-in
+let BASE = 'hrms.theroylegalconsultant.com'; // replaced by the server's BASE_DOMAIN after sign-in
 const BLANK = { name: '', code: '', subdomain: '', legalName: '', country: 'India', currency: 'INR', timezone: 'Asia/Kolkata', primaryContact: '', primaryEmail: '', phone: '' };
 
 const OrgForm: React.FC<{ org?: Org; onClose: () => void; onSaved: (o: Org) => void }> = ({ org, onClose, onSaved }) => {

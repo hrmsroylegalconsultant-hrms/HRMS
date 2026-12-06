@@ -44,7 +44,7 @@ before(async () => {
   const org = await Organization.findOne({ code: 'RLC' }); orgId = org._id;
   const other = await Organization.create({ name: 'Acme', code: 'ACM', subdomain: 'acme' });
   await User.create({ organizationId: other._id, email: 'sa@acme.test', name: 'Acme SA', role: 'super_admin', passwordHash: await bcrypt.hash('Acme@12345', 4) });
-  acme = await as('sa@acme.test', 'acme.hrms.workfonic.com', 'Acme@12345');
+  acme = await as('sa@acme.test', 'acme.hrms.theroylegalconsultant.com', 'Acme@12345');
 
   const comp = (o) => ({ effectiveFrom: '2026-01-01', status: 'active', frequency: 'monthly', type: 'earning', calculationType: 'fixed', amount: 0, ...o });
   for (const c of [

@@ -9,6 +9,8 @@ interface AuthCtx {
   can: (permission: string) => boolean; // configuration permissions for the effective role
   hasModule: (moduleKey: string) => boolean; // tenant-level module entitlement
   login: (email: string, password: string) => Promise<void>;
+  verify2fa: (code: string) => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   logout: () => Promise<void>;
   setMode: (mode: 'admin' | 'employee') => Promise<void>;
   refresh: () => Promise<void>;
@@ -50,6 +52,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     <Ctx.Provider value={{
       me, loading, role, can: (p) => !!me?.permissions?.includes(p), hasModule, isAdmin: role === 'super_admin' || role === 'hr_admin', refresh,
       login: async (email, password) => setMe(await api<Me>('/auth/login', 'POST', { email, password })),
+      verify2fa: async (code) => setMe(await api<Me>('/auth/2fa/verify', 'POST', { code })),
+      changePassword: async (currentPassword, newPassword) => setMe(await api<Me>('/auth/change-password', 'POST', { currentPassword, newPassword })),
       logout: async () => { await api('/auth/logout', 'POST').catch(() => {}); setMe(null); location.hash = ''; },
       setMode: async (mode) => { setMe(await api<Me>('/auth/mode', 'PUT', { mode })); location.hash = '#/dashboard'; },
     }}>

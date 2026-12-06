@@ -15,7 +15,7 @@ const O = require('../onboardingModels');
 const { Employee, Master, User, Organization, AuditLog } = require('../models');
 
 const PW = process.env.SEED_PASSWORD || 'Demo@12345';
-const ACME = 'acme.hrms.workfonic.com';
+const ACME = 'acme.hrms.theroylegalconsultant.com';
 const as = async (email, host, pw = PW) => { const a = request.agent(app); if (host) a.set('Host', host); assert.equal((await a.post('/api/auth/login').send({ email, password: pw })).status, 200); return a; };
 const PDF = (t = 'x') => ({ name: 'doc.pdf', data: Buffer.from(`%PDF-1.4 ${t}`).toString('base64') });
 const PAN = 'ABCDE1234F', AADHAAR = '234567890123', ACCOUNT = '123456789012';

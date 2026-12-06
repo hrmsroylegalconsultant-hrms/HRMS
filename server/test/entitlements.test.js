@@ -13,10 +13,10 @@ const app = require('../app');
 require('../agents/configAgent');
 require('../agents/payrollAgent');
 const { Organization, PlatformAdmin, User, AuditLog, PlatformAuditLog, ModuleEntitlement, ModuleEntitlementHistory, CtcComponent } = require('../models');
-const { baseDomain } = require('../tenant');
+const { baseDomain, PLATFORM_SUB } = require('../tenant');
 
 const PW = process.env.SEED_PASSWORD || 'Demo@12345';
-const ADMIN_HOST = `admin.${baseDomain()}`;
+const ADMIN_HOST = `${PLATFORM_SUB}.${baseDomain()}`;
 const TENANT_B_HOST = `acme.${baseDomain()}`;
 
 const ok = (r, s = 200) => { assert.equal(r.status, s, JSON.stringify(r.body)); return r.body; };

@@ -21,7 +21,7 @@ app.use('/api', (_req, res, next) => {
 });
 // Cron (no hostname/tenant: it works across organizations, guarded by CRON_SECRET)
 app.use('/api/cron', require('./routes/cron'));
-// Every API request first resolves its tenant from the hostname (admin.* = platform, <sub>.* = that organization); unknown or inactive tenants stop here.
+// Every API request first resolves its tenant from the hostname (console.* = platform, <sub>.* = that organization); unknown or inactive tenants stop here.
 app.use('/api', resolveTenant);
 // Public: lets the SPA pick the right login screen. Only the organization's display name is exposed.
 app.get('/api/tenant', (req, res) => res.json(req.tenant.kind === 'tenant' ? { kind: 'tenant', name: req.tenant.org.name, code: req.tenant.org.code, logo: req.tenant.org.logo } : { kind: 'platform' }));

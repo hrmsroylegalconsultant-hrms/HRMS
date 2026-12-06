@@ -15,7 +15,7 @@ const X = require('../interviewModels');
 const { Employee, Master, User, Organization } = require('../models');
 
 const PW = process.env.SEED_PASSWORD || 'Demo@12345';
-const ACME = 'acme.hrms.workfonic.com';
+const ACME = 'acme.hrms.theroylegalconsultant.com';
 const as = async (email, host, pw = PW) => { const a = request.agent(app); if (host) a.set('Host', host); assert.equal((await a.post('/api/auth/login').send({ email, password: pw })).status, 200); return a; };
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
 

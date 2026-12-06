@@ -1,7 +1,8 @@
 const router = require('express').Router();
 const bcrypt = require('bcryptjs');
 const { User, Session, Organization, Employee } = require('../models');
-const { token, hash } = require('../crypto');
+const { token, hash, encrypt, decrypt } = require('../crypto');
+const { generateSecret, verifyTotp, otpauthUrl, qrDataUrl } = require('../totp');
 const { HttpError, bad, COOKIE, SESSION_MS, cookieOpts, readCookie, auth, permissionsFor, audit, platformAudit } = require('../lib');
 const { getEntitlements } = require('../entitlements');
 const scope = require('../tenantScope');
@@ -18,7 +19,9 @@ const me = async (req) => {
   ]);
   return {
     user: { id: req.user.id, name: req.user.name, email: req.user.email, role: req.realRole, effectiveRole: req.role, mode: req.session.mode,
-      isPrimary: req.user.isPrimary, lastLoginAt: req.user.lastLoginAt, employeeId: emp?._id, employeeCode: emp?.employeeId, avatar: emp?.profilePicture },
+      isPrimary: req.user.isPrimary, lastLoginAt: req.user.lastLoginAt, mustChangePassword: !!req.user.mustChangePassword,
+      mfaRequired: !req.session.mfaVerified && (process.env.NODE_ENV !== 'test' || !!req.user.totpEnabled || process.env.TEST_ENFORCE_2FA === '1'),
+      totpEnabled: !!req.user.totpEnabled, employeeId: emp?._id, employeeCode: emp?.employeeId, avatar: emp?.profilePicture },
     org: { name: org.name, code: org.code, subdomain: org.subdomain, country: org.country, currency: org.currency, timezone: org.timezone, logo: org.logo },
     permissions: permissionsFor(req.role),
     entitlements,
@@ -61,9 +64,10 @@ router.post('/login', async (req, res) => {
   user.lastLoginAt = new Date();
   await user.save();
   const sid = token();
-  await Session.create({ organizationId: orgId, tokenHash: hash(sid), userId: user._id, mode: 'admin', expiresAt: new Date(Date.now() + pol.sessionHours * 3600e3) });
+  const mfaVerified = process.env.NODE_ENV === 'test' && !user.totpEnabled && process.env.TEST_ENFORCE_2FA !== '1';
+  const session = await Session.create({ organizationId: orgId, tokenHash: hash(sid), userId: user._id, mode: 'admin', mfaVerified, expiresAt: new Date(Date.now() + pol.sessionHours * 3600e3) });
   res.cookie(COOKIE, sid, { ...cookieOpts(), maxAge: pol.sessionHours * 3600e3 });
-  req.user = user; req.org = user.organizationId; req.realRole = req.role = user.role; req.session = { mode: 'admin' };
+  req.user = user; req.org = user.organizationId; req.realRole = req.role = user.role; req.session = session;
   await audit(req, 'Login');
   if (user.role === 'super_admin') await platformAudit('Client Admin Login', { actor: user.name, targetOrgId: orgId });
   const out = await me(req);
@@ -116,11 +120,62 @@ router.post('/reset', async (req, res) => {
   const user = t && (await User.findOne({ organizationId: req.org, resetTokenHash: hash(String(t)), resetExpires: { $gt: new Date() } }));
   if (!user) throw new HttpError(400, 'This reset link is invalid or has expired');
   user.passwordHash = await bcrypt.hash(password, 10);
+  user.mustChangePassword = false;
   user.resetTokenHash = undefined; user.resetExpires = undefined; user.failedAttempts = 0; user.lockUntil = undefined;
   await user.save();
   await Session.deleteMany({ userId: user._id });
   await audit({ org: user.organizationId }, 'Password Reset', { user });
   res.json({ ok: true });
+});
+
+router.post('/change-password', auth, async (req, res) => {
+  const currentPassword = String(req.body.currentPassword || '');
+  const newPassword = String(req.body.newPassword || '');
+  if (!currentPassword) throw bad({ currentPassword: 'Required' });
+  if (!(await bcrypt.compare(currentPassword, req.user.passwordHash))) throw bad({ currentPassword: 'Current password is incorrect' });
+  const why = SEC.problem(newPassword, await SEC.get(req.org));
+  if (why) throw bad({ newPassword: why });
+  if (newPassword === currentPassword) throw bad({ newPassword: 'New password must be different from your current password' });
+  req.user.passwordHash = await bcrypt.hash(newPassword, 10);
+  req.user.mustChangePassword = false;
+  req.user.failedAttempts = 0;
+  req.user.lockUntil = undefined;
+  await req.user.save();
+  await Session.deleteMany({ userId: req.user._id, _id: { $ne: req.session._id } });
+  await audit(req, 'Password Changed');
+  res.json(await me(req));
+});
+
+router.post('/2fa/setup', auth, async (req, res) => {
+  if (req.user.totpEnabled) throw new HttpError(409, 'Two-factor authentication is already enabled');
+  const org = await Organization.findById(req.org).lean();
+  const secret = generateSecret();
+  req.user.totpPendingEnc = encrypt(secret);
+  await req.user.save();
+  const uri = otpauthUrl({ issuer: org?.name || 'Roy Legal HRMS', email: req.user.email, secret });
+  res.json({ secret, qrDataUrl: await qrDataUrl(uri) });
+});
+
+router.post('/2fa/verify', auth, async (req, res) => {
+  const code = String(req.body.code || '').replace(/\s+/g, '');
+  if (!/^\d{6}$/.test(code)) throw bad({ code: 'Enter the 6-digit code from your authenticator app' });
+  if (req.user.totpEnabled) {
+    const secret = req.user.totpSecretEnc && decrypt(req.user.totpSecretEnc);
+    if (!verifyTotp(secret, code)) throw bad({ code: 'Invalid or expired authenticator code' });
+  } else {
+    const secret = req.user.totpPendingEnc && decrypt(req.user.totpPendingEnc);
+    if (!secret) throw new HttpError(400, 'Start 2FA setup first');
+    if (!verifyTotp(secret, code)) throw bad({ code: 'Invalid or expired authenticator code' });
+    req.user.totpSecretEnc = req.user.totpPendingEnc;
+    req.user.totpPendingEnc = undefined;
+    req.user.totpEnabled = true;
+    await req.user.save();
+    await audit(req, '2FA Enabled');
+  }
+  req.session.mfaVerified = true;
+  await req.session.save();
+  await audit(req, '2FA Verified');
+  res.json(await me(req));
 });
 
 module.exports = router;

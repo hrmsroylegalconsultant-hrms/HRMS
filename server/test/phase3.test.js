@@ -497,7 +497,7 @@ describe('organization data isolation', () => {
     const org = await Organization.create({ name: 'Other Firm', code: 'OTH', subdomain: 'other3' });
     await User.create({ organizationId: org._id, email: 'hr@other3.test', name: 'Other HR', role: 'hr_admin', passwordHash: await bcrypt.hash(PW, 4) });
     await Employee.create({ organizationId: org._id, employeeId: 'OTH0001', firstName: 'Out', lastName: 'Sider', officialEmail: 'out@other3.test', personalEmail: 'outsider.private@gmail.com', dateOfJoining: new Date() });
-    o = await as('hr@other3.test', PW, 'other3.hrms.workfonic.com');
+    o = await as('hr@other3.test', PW, 'other3.hrms.theroylegalconsultant.com');
     mine = (await Employee.findOne({ employeeId: 'RLC0005' }))._id;
   });
   test("another organization's HR cannot reach documents, timeline, previous employment or search results", async () => {

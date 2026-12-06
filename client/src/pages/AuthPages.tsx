@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ArrowRight, Eye, EyeOff, Lock, Mail, Moon, Sun } from 'lucide-react';
 import { api, ApiError } from '../api';
 import { useAuth } from '../context/AuthContext';
@@ -119,6 +119,121 @@ export const ResetPage: React.FC<{ token: string }> = ({ token }) => {
         </form>
       )}
       <a href="#/login" className="block text-center text-xs text-brand-600 dark:text-brand-400 hover:underline mt-4">Back to sign in</a>
+    </Shell>
+  );
+};
+
+export const TwoFactorPage: React.FC = () => {
+  const { me, verify2fa, logout } = useAuth();
+  const enrolled = !!me?.user.totpEnabled;
+  const [setup, setSetup] = useState<{ secret: string; qrDataUrl: string } | null>(null);
+  const [code, setCode] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (enrolled) return;
+    let active = true;
+    api<{ secret: string; qrDataUrl: string }>('/auth/2fa/setup', 'POST')
+      .then((res) => { if (active) setSetup(res); })
+      .catch((err) => { if (active) setError(err instanceof ApiError ? err.message : 'Could not start 2FA setup'); });
+    return () => { active = false; };
+  }, [enrolled]);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      await verify2fa(code);
+      location.hash = '#/dashboard';
+    } catch (err) {
+      setError(err instanceof ApiError ? (err.fields?.code || err.message) : 'Verification failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Shell
+      title={enrolled ? 'Two-factor authentication' : 'Set up two-factor authentication'}
+      subtitle={enrolled
+        ? `Enter the 6-digit code from your authenticator app for ${me?.user.email}.`
+        : `Scan this QR code with Google Authenticator, Microsoft Authenticator, or Authy for ${me?.user.email}.`}
+    >
+      {error && <Alert>{error}</Alert>}
+      {!enrolled && (
+        <div className="mb-4 p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/60 flex flex-col items-center gap-3">
+          {setup ? (
+            <>
+              <img src={setup.qrDataUrl} alt="Authenticator QR code" className="w-40 h-40 rounded-lg bg-white p-1" />
+              <div className="text-center">
+                <div className="text-[11px] uppercase tracking-wider text-slate-400">Manual setup key</div>
+                <code className="text-xs font-mono text-slate-800 dark:text-slate-200 select-all break-all">{setup.secret}</code>
+              </div>
+            </>
+          ) : (
+            <div className="text-xs text-slate-500 py-8">Generating authenticator key…</div>
+          )}
+        </div>
+      )}
+      <form onSubmit={submit} className="space-y-3" noValidate>
+        <Field label="6-digit authenticator code">
+          <input
+            type="text"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            placeholder="000000"
+            maxLength={6}
+            className={`${inputCls} text-center tracking-[0.35em] font-mono text-base`}
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+            required
+            autoFocus
+          />
+        </Field>
+        <button className={`${btnPrimary} w-full justify-center py-3 rounded-xl`} disabled={busy || code.length !== 6 || (!enrolled && !setup)}>
+          {busy ? 'Verifying…' : enrolled ? 'Verify & continue' : 'Enable 2FA & continue'}<ArrowRight className="w-4 h-4" />
+        </button>
+      </form>
+      <button type="button" onClick={logout} className="block w-full text-center text-xs text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 hover:underline mt-4 cursor-pointer">Sign out</button>
+    </Shell>
+  );
+};
+
+export const ChangePasswordPage: React.FC = () => {
+  const { me, changePassword, logout } = useAuth();
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (newPassword !== confirm) return setError('Passwords do not match');
+    setBusy(true);
+    try {
+      await changePassword(currentPassword, newPassword);
+      location.hash = '#/dashboard';
+    } catch (err) {
+      setError(err instanceof ApiError ? (err.fields?.currentPassword || err.fields?.newPassword || err.message) : 'Password update failed');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Shell title="Set your new password" subtitle={`Signed in as ${me?.user.email}. Please replace your temporary password to continue.`}>
+      {error && <Alert>{error}</Alert>}
+      <form onSubmit={submit} className="space-y-3" noValidate>
+        <Field label="Current (temporary) password"><input type="password" autoComplete="current-password" className={inputCls} value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} required autoFocus /></Field>
+        <Field label="New password" hint="At least 9 characters with an uppercase letter, a lowercase letter, and a symbol."><input type="password" autoComplete="new-password" className={inputCls} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} required /></Field>
+        <Field label="Confirm new password"><input type="password" autoComplete="new-password" className={inputCls} value={confirm} onChange={(e) => setConfirm(e.target.value)} required /></Field>
+        <button className={`${btnPrimary} w-full justify-center py-3 rounded-xl`} disabled={busy || !currentPassword || !newPassword || !confirm}>
+          {busy ? 'Updating password…' : 'Set new password'}<ArrowRight className="w-4 h-4" />
+        </button>
+      </form>
+      <button type="button" onClick={logout} className="block w-full text-center text-xs text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200 hover:underline mt-4 cursor-pointer">Sign out</button>
     </Shell>
   );
 };

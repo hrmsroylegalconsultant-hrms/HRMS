@@ -8,7 +8,7 @@ const org = { type: ObjectId, ref: 'Organization', required: true, index: true }
 const Organization = mongoose.model('Organization', new Schema({
   name: { type: String, required: true },
   code: { type: String, required: true, unique: true },
-  subdomain: { type: String, lowercase: true, trim: true, match: /^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$/ }, // {subdomain}.hrms.workfonic.com; unique via the partial index below (older orgs get one from the tenancy migration)
+  subdomain: { type: String, lowercase: true, trim: true, match: /^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$/ }, // {subdomain}.hrms.theroylegalconsultant.com; unique via the partial index below (older orgs get one from the tenancy migration)
   legalName: String, primaryContact: String, primaryEmail: { type: String, lowercase: true, trim: true }, phone: String,
   status: { type: String, enum: ['active', 'inactive'], default: 'active' },
   country: { type: String, default: 'India' }, currency: { type: String, default: 'INR' }, timezone: { type: String, default: 'Asia/Kolkata' }, logo: String,
@@ -32,6 +32,10 @@ const User = mongoose.model('User', new Schema({
   isPrimary: { type: Boolean, default: false },
   employeeId: { type: ObjectId, ref: 'Employee' },
   lastLoginAt: Date,
+  mustChangePassword: { type: Boolean, default: false },
+  totpEnabled: { type: Boolean, default: false },
+  totpSecretEnc: String,
+  totpPendingEnc: String,
   failedAttempts: { type: Number, default: 0 },
   lockUntil: Date,
   resetTokenHash: String,
@@ -43,6 +47,7 @@ const Session = mongoose.model('Session', new Schema({
   tokenHash: { type: String, unique: true },
   userId: { type: ObjectId, ref: 'User', index: true },
   mode: { type: String, enum: ['admin', 'employee'], default: 'admin' },
+  mfaVerified: { type: Boolean, default: false },
   expiresAt: { type: Date, expires: 0 },
 }));
 
